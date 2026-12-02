@@ -4,6 +4,10 @@ Created by Robert Ratliff.
 
 This tool downloads USGS 3DEP and VGIN LiDAR point clouds and DEMs for a fenced area in MicroStation 2026. It makes VDOT-style major and minor contours, draws a red LiDAR tile index, and attaches the results to the active DGN.
 
+## Demo
+
+https://github.com/user-attachments/assets/d059ad91-0db9-476a-bd0b-2e88612db259
+
 Two versions are included:
 
 | Version | File | Requires |
