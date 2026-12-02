@@ -1,0 +1,8 @@
+*.whl binary
+*.mvba binary
+*.frx binary
+*.bmp binary
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.bas text eol=crlf
+*.cls text eol=crlf

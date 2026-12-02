@@ -1,0 +1,2 @@
+# MicroStation's MSPy modules are built against numpy 1.x - never let pip upgrade it to 2.x.
+numpy<2

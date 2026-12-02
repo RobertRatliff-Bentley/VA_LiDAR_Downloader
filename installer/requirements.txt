@@ -1,0 +1,8 @@
+# Required by VA_LiDAR_Downloader.py (MicroStation 2026, Python 3.12)
+numpy
+pyproj
+laspy
+lazrs
+matplotlib
+contourpy
+Pillow

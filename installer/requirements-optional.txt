@@ -1,0 +1,3 @@
+# Optional accelerators: faster DEM cropping/reprojection (rasterio) and smoother contours (scipy)
+rasterio
+scipy
