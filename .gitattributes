@@ -6,3 +6,5 @@
 *.ps1 text eol=crlf
 *.bas text eol=crlf
 *.cls text eol=crlf
+*.mp4 binary
+*.png binary
