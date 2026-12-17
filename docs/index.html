@@ -55,6 +55,18 @@
   code { background: var(--code); padding: 2px 6px; border-radius: 5px; font-size: 14px; font-family: Consolas, "Cascadia Mono", monospace; }
   .note { background: var(--accent-2); border-left: 4px solid var(--accent); padding: 12px 16px; border-radius: 6px; margin-top: 18px; }
   footer { margin-top: 64px; padding: 28px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .shot { margin: 0; background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: zoom-in;
+          transition: transform .15s, box-shadow .15s; }
+  .shot:hover { transform: translateY(-3px); box-shadow: 0 8px 22px rgba(0,0,0,.15); }
+  .shot img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--border); }
+  .shot figcaption { padding: 10px 14px; font-size: 15px; }
+  .shot figcaption b { display: block; }
+  .shot figcaption span { color: var(--muted); font-size: 14px; }
+  .muted { color: var(--muted); margin-top: -8px; }
+  #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; place-items: center; z-index: 50; cursor: zoom-out; padding: 20px; }
+  #lightbox.open { display: grid; }
+  #lightbox img { max-width: 100%; max-height: 92vh; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
   @media (max-width: 640px) { nav a.link { display: none; } }
 </style>
 </head>
@@ -64,6 +76,7 @@
     <img src="assets/vdot_logo.png" alt="VDOT logo">
     <span class="brand">VA LiDAR Downloader</span>
     <a class="link" href="#features">Features</a>
+    <a class="link" href="#screenshots">Screenshots</a>
     <a class="link" href="#install">Install</a>
     <a class="link" href="#versions">Versions</a>
     <a class="link" href="https://github.com/RobertRatliff-Bentley/VA_LiDAR_Downloader">GitHub</a>
@@ -102,6 +115,21 @@
     </div>
   </section>
 
+  <section id="screenshots">
+    <h2>Screenshots</h2>
+    <p class="muted">The screenshots switch with this page's light/dark toggle. Click one to enlarge it.</p>
+    <div class="shots">
+      <figure class="shot"><img data-shot="search" alt="Search tab" loading="lazy" width="1200" height="1096">
+        <figcaption><b>Search</b><span>Set the fence, pick USGS or VGIN, and choose the tiles to download.</span></figcaption></figure>
+      <figure class="shot"><img data-shot="dem-contours" alt="DEM and Contours tab" loading="lazy" width="1200" height="1096">
+        <figcaption><b>DEM &amp; Contours</b><span>VDOT presets, major and minor colors, and label settings.</span></figcaption></figure>
+      <figure class="shot"><img data-shot="point-cloud" alt="Point Cloud tab" loading="lazy" width="1200" height="1096">
+        <figcaption><b>Point Cloud</b><span>Attach point clouds, filtered to ground points (Class 2).</span></figcaption></figure>
+      <figure class="shot"><img data-shot="output" alt="Output tab" loading="lazy" width="1200" height="1096">
+        <figcaption><b>Output</b><span>Download folder, State Plane CRS, LiDAR index, and clipping.</span></figcaption></figure>
+    </div>
+  </section>
+
   <section id="install">
     <h2>Install</h2>
     <ol class="steps">
@@ -123,13 +151,23 @@
   </section>
 </div>
 
+<div id="lightbox" role="dialog" aria-label="Enlarged screenshot"><img alt=""></div>
+
 <footer>
   <div class="wrap">Created by Robert Ratliff · Data from <a href="https://apps.nationalmap.gov/">USGS The National Map</a> and <a href="https://vgin.vdem.virginia.gov/">VGIN</a> · For MicroStation 2026</div>
 </footer>
 
 <script>
   const root = document.documentElement, btn = document.getElementById('theme');
-  const set = t => { root.dataset.theme = t; btn.textContent = t === 'dark' ? '☀️ Light' : '🌙 Dark'; localStorage.setItem('theme', t); };
+  const shots = document.querySelectorAll('img[data-shot]');
+  const set = t => {
+    root.dataset.theme = t; btn.textContent = t === 'dark' ? '☀️ Light' : '🌙 Dark'; localStorage.setItem('theme', t);
+    shots.forEach(i => i.src = `assets/screens/${t}-${i.dataset.shot}.png`);
+  };
+  const lb = document.getElementById('lightbox');
+  shots.forEach(i => i.closest('figure').onclick = () => { lb.firstElementChild.src = i.src; lb.firstElementChild.alt = i.alt; lb.classList.add('open'); });
+  lb.onclick = () => lb.classList.remove('open');
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('open'); });
   set(localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   btn.onclick = () => set(root.dataset.theme === 'dark' ? 'light' : 'dark');
 </script>
