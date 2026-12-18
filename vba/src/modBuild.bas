@@ -41,7 +41,7 @@ End Function
 ' One Contour Symbology row: caption + editable Level / Color / Line style / Weight combos.
 Private Sub SymRow(pg As Object, ByVal key As String, ByVal cap As String, ByVal t As Single, ByVal what As String, ByVal defLevel As String)
     Lbl pg, "lblSym" & key, cap & ":", 8, t, 100
-    Cbo pg, "cboLvl" & key, 110, t, 186, "Level for the " & what & ".|Pick a level from the DGN or type a new name (default " & defLevel & ").|A missing level is created with this color, line style and weight."
+    Cbo pg, "cboLvl" & key, 110, t, 186, "Level for the " & what & ".|Pick a GIS_USGS level or type another level name (default " & defLevel & ").|A missing level is created with this color, line style and weight."
     Cbo pg, "cboClr" & key, 302, t, 100, "Color for the " & what & ".|Pick a color or type a MicroStation color number (0-254)."
     Cbo pg, "cboLs" & key, 408, t, 108, "Line style for the " & what & ".|Pick a style from the DGN or type its name (0-7 are the standard styles)."
     Cbo pg, "cboWt" & key, 522, t, 48, "Line weight for the " & what & ".|Pick or type a MicroStation weight (0-31)."

@@ -109,14 +109,11 @@ End Function
 
 ' Fills the editable Level / Color / Line style combos from the active DGN.
 Private Sub FillSymbology()
-    Dim lvNames As Collection, lsNames As Collection, lv As Level, ls As LineStyle, k As Variant, i As Long, nm As Variant
+    Dim lvNames As Collection, lsNames As Collection, ls As LineStyle, k As Variant, i As Long, nm As Variant
     Set lvNames = New Collection: Set lsNames = New Collection
     On Error Resume Next
     For Each nm In Array(CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_TEXT_LEVEL_NAME)
         lvNames.Add CStr(nm), LCase$(CStr(nm))
-    Next
-    For Each lv In ActiveDesignFile.Levels
-        lvNames.Add lv.name, LCase$(lv.name)
     Next
     For Each ls In ActiveDesignFile.LineStyles
         lsNames.Add ls.name, LCase$(ls.name)
