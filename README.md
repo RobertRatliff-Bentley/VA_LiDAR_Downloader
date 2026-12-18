@@ -4,7 +4,7 @@ Created by Robert Ratliff.
 
 **Website:** https://robertratliff-bentley.github.io/VA_LiDAR_Downloader/
 
-This tool downloads USGS 3DEP and VGIN LiDAR point clouds and DEMs for a fenced area in MicroStation 2026. It makes VDOT-style major and minor contours, draws a red LiDAR tile index, and attaches the results to the active DGN.
+This tool downloads USGS 3DEP and VGIN LiDAR point clouds and DEMs for a fenced area in MicroStation 2026. It makes VDOT-style major and minor contours on the GIS_USGS_MAJOR_INDEX, GIS_USGS_MAJOR_INDEX_TEXT, GIS_USGS_MINOR_INDEX and GIS_USGS_MINOR_INDEX_TEXT levels (level, color and line style are editable on the DEM & Contours tab), draws a red LiDAR tile index, and attaches the results to the active DGN.
 
 ## Screenshots
 

@@ -144,9 +144,16 @@ Public Sub TestDgn()
     Dim cs As Collection: Set cs = TraceContours(dg, 10, Nothing)
     W_ "contours=" & cs.Count & " " & PlacementNote()
     Dim nMaj As Long, nMin As Long, nLab As Long
-    WriteContours cs, 2284, 10, 50, True, 300, 8, True, 1.5, CONTOUR_MAJOR_COLOR, CONTOUR_MINOR_COLOR, nMaj, nMin, nLab, Nothing
+    Dim sym As Variant: sym = DefaultContourSymbology()
+    sym(SYM_MAJOR) = Array(CONTOUR_MAJOR_LEVEL_NAME, 3, "3")
+    sym(SYM_MINOR_TEXT) = Array(CONTOUR_MINOR_TEXT_LEVEL_NAME, 5, "0")
+    WriteContours cs, 2284, 10, 50, True, True, 300, 8, True, 1.5, sym, nMaj, nMin, nLab, Nothing
     W_ "written major=" & nMaj & " minor=" & nMin & " labels=" & nLab
-    W_ "on levels: maj=" & CountOnLevel(CONTOUR_MAJOR_LEVEL_NAME) & " min=" & CountOnLevel(CONTOUR_MINOR_LEVEL_NAME) & " txt=" & CountOnLevel(CONTOUR_TEXT_LEVEL_NAME) & " mask=" & CountOnLevel(CONTOUR_TEXT_MASK_LEVEL_NAME)
+    W_ "on levels: maj=" & CountOnLevel(CONTOUR_MAJOR_LEVEL_NAME) & " majTxt=" & CountOnLevel(CONTOUR_MAJOR_TEXT_LEVEL_NAME) & " min=" & CountOnLevel(CONTOUR_MINOR_LEVEL_NAME) & " minTxt=" & CountOnLevel(CONTOUR_MINOR_TEXT_LEVEL_NAME)
+    Dim sc2 As New ElementScanCriteria, ee2 As ElementEnumerator
+    sc2.ExcludeAllLevels: sc2.IncludeLevel FindLevel(CONTOUR_MAJOR_LEVEL_NAME)
+    Set ee2 = ActiveModelReference.Scan(sc2)
+    If ee2.MoveNext Then W_ "first major color=" & ee2.Current.Color & " style=" & ee2.Current.LineStyle.Name & " weight=" & ee2.Current.LineWeight
     Dim tl As Object, lon As Double, lat As Double
     Set tl = NewDict()
     tl("title") = "USGS_one_meter_x35y406_VA_FEMA_R3_Southwest_A_2016.tif": tl("hasBBox") = True
@@ -154,9 +161,12 @@ Public Sub TestDgn()
     CrsToLL 2284, x + 300, y + 300, lon, lat: tl("maxX") = lon: tl("maxY") = lat
     W_ "footprint=" & DrawTileFootprint(tl, 2284) & " index elems=" & CountOnLevel(INDEX_LEVEL_NAME)
     Dim e As Element, ee As ElementEnumerator, sc As New ElementScanCriteria, rg As Range3d
-    sc.ExcludeAllLevels: sc.IncludeLevel FindLevel(CONTOUR_TEXT_LEVEL_NAME)
+    sc.ExcludeAllLevels: sc.IncludeLevel FindLevel(CONTOUR_MINOR_TEXT_LEVEL_NAME)
     Set ee = ActiveModelReference.Scan(sc)
-    If ee.MoveNext Then
+    Do While ee.MoveNext
+        If ee.Current.IsTextElement Then Exit Do
+    Loop
+    If Not ee.Current Is Nothing Then
         Set e = ee.Current: rg = e.Range
         W_ "first label type=" & e.Type & " text='" & e.AsTextElement.Text & "' range=" & Format(rg.High.X - rg.Low.X, "0.00") & "x" & Format(rg.High.Y - rg.Low.Y, "0.00") & " z=" & Format(rg.Low.Z, "0.00") & " color=" & e.Color & " tsColor=" & e.AsTextElement.TextStyle.Color & " lvl=" & e.Level.Name
     End If

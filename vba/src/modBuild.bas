@@ -38,6 +38,14 @@ Private Function Cbo(p As Object, nm As String, l As Single, t As Single, w As S
     Set Cbo = Ctl(p, "Forms.ComboBox.1", nm, "", l, t, w, 18, tip)
 End Function
 
+' One Contour Symbology row: caption + editable Level / Color / Line style combos.
+Private Sub SymRow(pg As Object, ByVal key As String, ByVal cap As String, ByVal t As Single, ByVal what As String, ByVal defLevel As String)
+    Lbl pg, "lblSym" & key, cap & ":", 8, t, 100
+    Cbo pg, "cboLvl" & key, 110, t, 200, "Level for the " & what & ".|Pick a level from the DGN or type a new name (default " & defLevel & ").|A missing level is created with this color and line style."
+    Cbo pg, "cboClr" & key, 316, t, 110, "Color for the " & what & ".|Pick a color or type a MicroStation color number (0-254)."
+    Cbo pg, "cboLs" & key, 432, t, 138, "Line style for the " & what & ".|Pick a style from the DGN or type its name (0-7 are the standard styles)."
+End Sub
+
 Public Sub BuildForm()
     Dim proj As Object, comp As Object, src As String, i As Long, d As Object, hdr As Object, ext As Object
     Dim mp As Object, pg As Object, c As Object, code As String, fh As Integer
@@ -55,7 +63,7 @@ Public Sub BuildForm()
     comp.Name = "frmLidar"
     comp.Properties("Caption") = "Virginia LiDAR & DEM Downloader"
     comp.Properties("Width") = 600
-    comp.Properties("Height") = 548
+    comp.Properties("Height") = 620
     Set d = comp.Designer
 
     ' header
@@ -79,7 +87,7 @@ Public Sub BuildForm()
     Btn ext, "btnVginApp", "VGIN Web App", 450, 42, 124, "Opens the VGIN Virginia LiDAR web app in your browser to view coverage."
 
     ' tabs
-    Set mp = Ctl(d, "Forms.MultiPage.1", "mpTabs", "", 6, 152, 582, 282)
+    Set mp = Ctl(d, "Forms.MultiPage.1", "mpTabs", "", 6, 152, 582, 354)
     Do While mp.Pages.Count < 4: mp.Pages.Add: Loop
     mp.Pages(0).Caption = "Search": mp.Pages(0).ControlTipText = "Search for LiDAR tiles in your area and choose which to download."
     mp.Pages(1).Caption = "DEM && Contours": mp.Pages(1).ControlTipText = "DEM processing and VDOT contour and label settings."
@@ -88,7 +96,7 @@ Public Sub BuildForm()
     mp.Pages(1).Caption = "DEM & Contours"
 
     Set pg = mp.Pages(0)
-    Set c = Lbl(pg, "lblPgBg0", "", 0, 0, 582, 282): c.BackStyle = 1: c.ZOrder 1
+    Set c = Lbl(pg, "lblPgBg0", "", 0, 0, 582, 354): c.BackStyle = 1: c.ZOrder 1
     Lbl pg, "lblProvider", "Provider:", 8, 8, 60
     Cbo pg, "cboProvider", 66, 8, 236, "Where to search for LiDAR:|- USGS 3DEP - The National Map (nationwide)|- VGIN - Virginia GIS Clearinghouse (Virginia projects)|- Both - search both and combine the results"
     Lbl pg, "lblProduct", "Product:", 312, 8, 50
@@ -97,14 +105,14 @@ Public Sub BuildForm()
     Btn pg, "btnSelectAll", "Check All", 114, 32, 76, "Checks every tile in the list."
     Btn pg, "btnSelectNone", "Clear", 194, 32, 70, "Unchecks every tile in the list."
     Lbl pg, "lblResults", "", 272, 38, 298
-    Set c = Ctl(pg, "Forms.ListBox.1", "lstTiles", "", 8, 62, 562, 188, "Check the tiles to download. Double-click a row to open its metadata page.")
+    Set c = Ctl(pg, "Forms.ListBox.1", "lstTiles", "", 8, 62, 562, 260, "Check the tiles to download. Double-click a row to open its metadata page.")
 
     Set pg = mp.Pages(1)
-    Set c = Lbl(pg, "lblPgBg1", "", 0, 0, 582, 282): c.BackStyle = 1: c.ZOrder 1
-    Chk pg, "chkContours", "Generate VDOT contours", 8, 6, 250, "Creates 3D major and minor contour lines from the DEM in the active model,|on the SURVEY_LiDAR_Contours_Major / Minor levels."
+    Set c = Lbl(pg, "lblPgBg1", "", 0, 0, 582, 354): c.BackStyle = 1: c.ZOrder 1
+    Chk pg, "chkContours", "Generate VDOT contours", 8, 6, 250, "Creates 3D major and minor contour lines from the DEM in the active model,|on the levels, colors and line styles set in Contour Symbology below."
     Chk pg, "chkSmooth", "Smooth terrain before contouring", 280, 6, 280, "Lightly smooths the terrain before contouring, which removes jagged,|noisy contour lines. Turn it off to follow the raw data exactly."
     Chk pg, "chkWriteDem", "Save cropped DEM GeoTIFF (State Plane, ft)", 8, 26, 260, "Mosaics, crops and reprojects the DEM tiles to the fence and Target CRS,|with elevations in US Survey Feet, as one GeoTIFF in the download folder."
-    Chk pg, "chkRemoveOld", "Remove previous contours before writing", 280, 26, 280, "Deletes everything on the four SURVEY_LiDAR_Contours levels in the active model|before the new contours are placed, so reruns don't stack."
+    Chk pg, "chkRemoveOld", "Remove previous contours before writing", 280, 26, 280, "Deletes everything on the four contour levels below (plus the default GIS_USGS_*|and older SURVEY_LiDAR_Contours levels) in the active model before the new|contours are placed, so reruns don't stack."
     Lbl pg, "lblPreset", "VDOT preset:", 8, 50, 78
     Cbo pg, "cboPreset", 88, 50, 482, "VDOT contour interval standard for the terrain type.|'Auto-Detect' picks Flat / Rolling / Steep from the DEM slope.|'Custom User Interval' lets you type your own minor and major intervals."
     Set c = Lbl(pg, "lblPresetDesc", "", 8, 72, 562, 28): c.WordWrap = True
@@ -114,21 +122,25 @@ Public Sub BuildForm()
     Txt pg, "txtMajor", 206, 104, 50, "Elevation difference between major (index) contour lines, in feet.|Editable when 'Custom User Interval' is selected."
     Lbl pg, "lblCell", "Grid cell (ft):", 280, 104, 80
     Txt pg, "txtCell", 362, 104, 50, "DEM grid spacing used for contouring, in feet. Smaller is more detailed but slower.|It is enlarged automatically for very large areas."
-    Lbl pg, "lblMinorColor", "Minor color:", 8, 130, 64
-    Cbo pg, "cboMinorColor", 74, 130, 100, "MicroStation color used for minor contour lines."
-    Lbl pg, "lblMajorColor", "Major color:", 190, 130, 70
-    Cbo pg, "cboMajorColor", 262, 130, 100, "MicroStation color used for major contour lines."
-    Chk pg, "chkLabel", "Label major contours", 8, 158, 250, "Places elevation text along the major contour lines."
-    Lbl pg, "lblSpacing", "Label spacing (ft):", 8, 182, 100
-    Txt pg, "txtSpacing", 110, 182, 50, "Distance between elevation labels along each major contour, in feet."
-    Lbl pg, "lblTextH", "Text height (ft):", 180, 182, 90
-    Txt pg, "txtTextH", 272, 182, 50, "Height of the elevation label text, in feet."
-    Chk pg, "chkMask", "Break lines and mask under labels", 8, 208, 300, "Breaks the contour line under each label and adds a halo mask|so the elevation text is easy to read."
-    Lbl pg, "lblHalo", "Halo padding (ft):", 8, 232, 100
-    Txt pg, "txtHalo", 110, 232, 50, "Extra clear space around each label, in feet."
-
+    Set c = Lbl(pg, "lblSymHdr", "Contour symbology", 8, 128, 100): c.FontBold = True
+    Set c = Lbl(pg, "lblSymLevel", "Level", 110, 128, 200): c.FontBold = True
+    Set c = Lbl(pg, "lblSymColor", "Color", 316, 128, 110): c.FontBold = True
+    Set c = Lbl(pg, "lblSymStyle", "Line style", 432, 128, 138): c.FontBold = True
+    SymRow pg, "MajLine", "Major contours", 148, "major (index) contour lines", "GIS_USGS_MAJOR_INDEX"
+    SymRow pg, "MajText", "Major labels", 170, "major contour elevation labels and their masks", "GIS_USGS_MAJOR_INDEX_TEXT"
+    SymRow pg, "MinLine", "Minor contours", 192, "minor (intermediate) contour lines", "GIS_USGS_MINOR_INDEX"
+    SymRow pg, "MinText", "Minor labels", 214, "minor contour elevation labels and their masks", "GIS_USGS_MINOR_INDEX_TEXT"
+    Chk pg, "chkLabel", "Label major contours", 8, 242, 160, "Places elevation text along the major contour lines,|on the Major labels level."
+    Chk pg, "chkLabelMinor", "Label minor contours", 180, 242, 160, "Also places elevation text along the minor contour lines,|on the Minor labels level. Off by default to keep plans readable."
+    Lbl pg, "lblSpacing", "Label spacing (ft):", 8, 266, 100
+    Txt pg, "txtSpacing", 110, 266, 50, "Distance between elevation labels along each contour, in feet."
+    Lbl pg, "lblTextH", "Text height (ft):", 180, 266, 90
+    Txt pg, "txtTextH", 272, 266, 50, "Height of the elevation label text, in feet."
+    Chk pg, "chkMask", "Break lines and mask under labels", 8, 292, 220, "Breaks the contour line under each label and adds a halo mask|(on the label's level) so the elevation text is easy to read."
+    Lbl pg, "lblHalo", "Halo padding (ft):", 240, 292, 100
+    Txt pg, "txtHalo", 342, 292, 50, "Extra clear space around each label, in feet."
     Set pg = mp.Pages(2)
-    Set c = Lbl(pg, "lblPgBg2", "", 0, 0, 582, 282): c.BackStyle = 1: c.ZOrder 1
+    Set c = Lbl(pg, "lblPgBg2", "", 0, 0, 582, 354): c.BackStyle = 1: c.ZOrder 1
     Chk pg, "chkAttachPc", "Attach downloaded point clouds", 8, 8, 400, "Attaches point clouds to the active DGN as POD.|LAS/LAZ files open MicroStation's POD Convert dialog first."
     Chk pg, "chkGround", "Ground points only (Class 2)", 8, 30, 400, "Keeps only ground (Class 2) points: each LAS/LAZ is filtered to '<name>_ground.laz'|with MicroStation's LASzip library, and that file is attached instead.|Vegetation, buildings, noise and unclassified points are removed."
     Set c = Lbl(pg, "lblPcNote", "With 'Ground points only' on, each LAS/LAZ is filtered to <name>_ground.laz (Class 2 only) and that file is attached; " & _
@@ -138,7 +150,7 @@ Public Sub BuildForm()
     c.WordWrap = True
 
     Set pg = mp.Pages(3)
-    Set c = Lbl(pg, "lblPgBg3", "", 0, 0, 582, 282): c.BackStyle = 1: c.ZOrder 1
+    Set c = Lbl(pg, "lblPgBg3", "", 0, 0, 582, 354): c.BackStyle = 1: c.ZOrder 1
     Lbl pg, "lblFolder", "Download folder:", 8, 8, 90
     Txt pg, "txtFolder", 100, 8, 372, "Folder where downloaded and processed files are saved.|Tiles already in this folder are reused, and partial downloads resume."
     Btn pg, "btnBrowse", "Browse...", 478, 5, 90, "Choose the download folder.", 22
@@ -151,13 +163,13 @@ Public Sub BuildForm()
     Btn pg, "btnOpenLog", "Open Log", 124, 140, 110, "Opens the VBA edition's log file."
 
     ' footer
-    Lbl d, "lblBarBack", "", 6, 438, 582, 8
-    Lbl d, "lblBar", "", 6, 438, 1, 8
-    Lbl d, "lblStatus", "", 6, 450, 582
-    Set c = Btn(d, "btnDownload", "Download & Process", 6, 472, 180, "Downloads the checked tiles, then crops, reprojects, builds contours and labels,|and attaches the results to the active DGN, using the options on each tab.", 28)
+    Lbl d, "lblBarBack", "", 6, 510, 582, 8
+    Lbl d, "lblBar", "", 6, 510, 1, 8
+    Lbl d, "lblStatus", "", 6, 522, 582
+    Set c = Btn(d, "btnDownload", "Download & Process", 6, 544, 180, "Downloads the checked tiles, then crops, reprojects, builds contours and labels,|and attaches the results to the active DGN, using the options on each tab.", 28)
     c.FontBold = True
-    Btn d, "btnCancel", "Cancel", 398, 472, 90, "Stops the current search or download after the step in progress.|Files already finished stay in the download folder.", 28
-    Btn d, "btnClose", "Close", 498, 472, 90, "Closes the VA LiDAR Downloader. Your options and folder are saved for next time.", 28
+    Btn d, "btnCancel", "Cancel", 398, 544, 90, "Stops the current search or download after the step in progress.|Files already finished stay in the download folder.", 28
+    Btn d, "btnClose", "Close", 498, 544, 90, "Closes the VA LiDAR Downloader. Your options and folder are saved for next time.", 28
     d.Controls("btnCancel").Enabled = False
 
     ' code-behind

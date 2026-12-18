@@ -10,7 +10,7 @@ Public Const APP_NAME As String = "Virginia LiDAR & DEM Downloader"
 Public Const APP_AUTHOR As String = "Robert Ratliff"
 Public Const APP_VERSION As String = "2.0.0"
 Public Const APP_EDITION As String = "VBA"
-Public Const APP_BUILD_DATE As String = "2026-11-03"
+Public Const APP_BUILD_DATE As String = "2026-12-18"
 
 Public Const REG_APP As String = "VA_LiDAR_Downloader_VBA"
 Public Const REG_SEC As String = "Settings"
@@ -35,10 +35,14 @@ Public Const INDEX_LEVEL_NAME As String = "SURVEY_LiDAR_Index"
 Public Const POINTCLOUD_LEVEL_NAME As String = "SURVEY_LiDAR_PointCloud"
 Public Const RASTER_DEM_LEVEL_NAME As String = "SURVEY_LiDAR_DEM_Raster"
 Public Const FENCE_CLIP_LEVEL_NAME As String = "SURVEY_LiDAR_ClipBoundary"
-Public Const CONTOUR_MAJOR_LEVEL_NAME As String = "SURVEY_LiDAR_Contours_Major"
-Public Const CONTOUR_MINOR_LEVEL_NAME As String = "SURVEY_LiDAR_Contours_Minor"
-Public Const CONTOUR_TEXT_LEVEL_NAME As String = "SURVEY_LiDAR_Contours_Text"
-Public Const CONTOUR_TEXT_MASK_LEVEL_NAME As String = "SURVEY_LiDAR_Contours_Text_Mask"
+' Default contour levels (editable on the DEM & Contours tab). Label masks go on the matching text level.
+Public Const CONTOUR_MAJOR_LEVEL_NAME As String = "GIS_USGS_MAJOR_INDEX"
+Public Const CONTOUR_MAJOR_TEXT_LEVEL_NAME As String = "GIS_USGS_MAJOR_INDEX_TEXT"
+Public Const CONTOUR_MINOR_LEVEL_NAME As String = "GIS_USGS_MINOR_INDEX"
+Public Const CONTOUR_MINOR_TEXT_LEVEL_NAME As String = "GIS_USGS_MINOR_INDEX_TEXT"
+Public Const CONTOUR_TEXT_WEIGHT As Long = 1
+' Levels used by earlier versions; still cleared by "Remove previous contours".
+Public Const LEGACY_CONTOUR_LEVELS As String = "SURVEY_LiDAR_Contours_Major|SURVEY_LiDAR_Contours_Minor|SURVEY_LiDAR_Contours_Text|SURVEY_LiDAR_Contours_Text_Mask"
 
 Public Const NODATA_F As Single = -1E+30
 ' rockyweb.usgs.gov answers non-browser agents with a 429 bot-check page

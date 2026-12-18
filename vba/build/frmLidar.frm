@@ -1,7 +1,7 @@
 VERSION 5.00
 Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} frmLidar 
    Caption         =   "Virginia LiDAR & DEM Downloader"
-   ClientHeight    =   10400
+   ClientHeight    =   11840
    ClientLeft      =   110
    ClientTop       =   450
    ClientWidth     =   11780
@@ -59,8 +59,7 @@ Private Sub UserForm_Initialize()
     FillCombo cboCrs, Array("EPSG:2284 (NAD83 / Virginia South - ftUS)", "EPSG:2283 (NAD83 / Virginia North - ftUS)", _
                             "EPSG:6595 (NAD83(2011) / Virginia South - ftUS)", "EPSG:6593 (NAD83(2011) / Virginia North - ftUS)")
     FillCombo cboPreset, mPresetNames
-    FillCombo cboMinorColor, mColorNames
-    FillCombo cboMajorColor, mColorNames
+    FillSymbology
 
     With lstTiles
         .ColumnCount = 5
@@ -71,7 +70,11 @@ Private Sub UserForm_Initialize()
 
     ' defaults
     cboProvider.ListIndex = 0: cboProduct.ListIndex = 1: cboCrs.ListIndex = 0: cboPreset.ListIndex = 0
-    cboMinorColor.ListIndex = 1: cboMajorColor.ListIndex = 0
+    SetSymRow "MajLine", CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0"
+    SetSymRow "MajText", CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0"
+    SetSymRow "MinLine", CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0"
+    SetSymRow "MinText", CONTOUR_MINOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0"
+    chkLabelMinor.value = False
     chkContours.value = True: chkSmooth.value = True: chkWriteDem.value = True: chkRemoveOld.value = True
     chkLabel.value = True: chkMask.value = True: chkAttachPc.value = True: chkGround.value = True
     chkFootprints.value = True: chkAutoAttach.value = True: chkClip.value = True
@@ -99,6 +102,115 @@ Private Sub FillCombo(cb As Object, items As Variant)
     cb.Style = fmStyleDropDownList
 End Sub
 
+' ============================================================================== contour symbology
+Private Function SymKeys() As Variant
+    SymKeys = Array("MajLine", "MajText", "MinLine", "MinText")   ' same order as SYM_MAJOR .. SYM_MINOR_TEXT
+End Function
+
+' Fills the editable Level / Color / Line style combos from the active DGN.
+Private Sub FillSymbology()
+    Dim lvNames As Collection, lsNames As Collection, lv As Level, ls As LineStyle, k As Variant, i As Long, nm As Variant
+    Set lvNames = New Collection: Set lsNames = New Collection
+    On Error Resume Next
+    For Each nm In Array(CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_TEXT_LEVEL_NAME)
+        lvNames.Add CStr(nm), LCase$(CStr(nm))
+    Next
+    For Each lv In ActiveDesignFile.Levels
+        lvNames.Add lv.name, LCase$(lv.name)
+    Next
+    For Each ls In ActiveDesignFile.LineStyles
+        lsNames.Add ls.name, LCase$(ls.name)
+    Next
+    If lsNames.count = 0 Then
+        For i = 0 To 7: lsNames.Add CStr(i), CStr(i): Next
+    End If
+    On Error GoTo 0
+    For Each k In SymKeys()
+        With Me.Controls("cboLvl" & k)
+            .Clear
+            For Each nm In lvNames: .AddItem nm: Next
+            .Style = fmStyleDropDownCombo: .MatchEntry = fmMatchEntryComplete
+        End With
+        With Me.Controls("cboClr" & k)
+            .Clear
+            For i = LBound(mColorNames) To UBound(mColorNames): .AddItem mColorNames(i) & " (" & mColorIdx(i) & ")": Next
+            .Style = fmStyleDropDownCombo: .MatchEntry = fmMatchEntryComplete
+        End With
+        With Me.Controls("cboLs" & k)
+            .Clear
+            For Each nm In lsNames: .AddItem nm: Next
+            .Style = fmStyleDropDownCombo: .MatchEntry = fmMatchEntryComplete
+        End With
+    Next
+End Sub
+
+Private Sub SetSymRow(ByVal key As String, ByVal levelName As String, ByVal colorIdx As Long, ByVal styleName As String)
+    Me.Controls("cboLvl" & key).text = levelName
+    Me.Controls("cboClr" & key).text = ColorText(colorIdx)
+    Me.Controls("cboLs" & key).text = styleName
+End Sub
+
+Private Function ColorText(ByVal idx As Long) As String
+    Dim i As Long
+    For i = LBound(mColorIdx) To UBound(mColorIdx)
+        If mColorIdx(i) = idx Then ColorText = mColorNames(i) & " (" & idx & ")": Exit Function
+    Next
+    ColorText = CStr(idx)
+End Function
+
+' "Red", "Red (3)" or "3" -> 3. Returns -1 when the text is not a color.
+Private Function ParseColor(ByVal s As String) As Long
+    Dim i As Long, p As Long
+    ParseColor = -1
+    s = Trim$(s)
+    p = InStr(s, "(")
+    If p > 0 Then s = Trim$(Replace(Mid$(s, p + 1), ")", ""))
+    If Len(s) = 0 Then Exit Function
+    If s Like String(Len(s), "#") Then
+        If Val(s) <= 254 Then ParseColor = CLng(Val(s))
+        Exit Function
+    End If
+    For i = LBound(mColorNames) To UBound(mColorNames)
+        If StrComp(s, mColorNames(i), vbTextCompare) = 0 Or StrComp(s, Split(mColorNames(i), "/")(0), vbTextCompare) = 0 Then ParseColor = mColorIdx(i): Exit Function
+    Next
+End Function
+
+' Validates the symbology grid. Returns "" when OK, else a message listing the problems.
+Private Function SymbologyProblems() As String
+    Dim k As Variant, msg As String, lvn As String, caps As Variant, i As Long
+    caps = Array("Major contours", "Major labels", "Minor contours", "Minor labels")
+    For Each k In SymKeys()
+        lvn = Trim$(Me.Controls("cboLvl" & k).text)
+        If Len(lvn) = 0 Then
+            msg = msg & "- " & caps(i) & ": level name is empty." & vbCrLf
+        ElseIf lvn Like "*[\/:*?""<>|]*" Then
+            msg = msg & "- " & caps(i) & ": level name '" & lvn & "' has characters MicroStation does not allow." & vbCrLf
+        End If
+        If ParseColor(Me.Controls("cboClr" & k).text) < 0 Then msg = msg & "- " & caps(i) & ": color '" & Me.Controls("cboClr" & k).text & "' is not a color name or a number 0-254." & vbCrLf
+        If Len(Trim$(Me.Controls("cboLs" & k).text)) = 0 Then msg = msg & "- " & caps(i) & ": line style is empty." & vbCrLf
+        i = i + 1
+    Next
+    SymbologyProblems = msg
+End Function
+
+' Array(levelName, color, lineStyleName) for each row, in SYM_* order.
+Private Function ContourSymbology() As Variant
+    Dim k As Variant, out(0 To 3) As Variant, i As Long
+    For Each k In SymKeys()
+        out(i) = Array(Trim$(Me.Controls("cboLvl" & k).text), ParseColor(Me.Controls("cboClr" & k).text), Trim$(Me.Controls("cboLs" & k).text))
+        i = i + 1
+    Next
+    ContourSymbology = out
+End Function
+
+Private Function ContourLevelNames() As Variant
+    Dim k As Variant, out(0 To 3) As String, i As Long
+    For Each k In SymKeys()
+        out(i) = Trim$(Me.Controls("cboLvl" & k).text): i = i + 1
+    Next
+    ContourLevelNames = out
+End Function
+
 Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
     If mBusy Then
         gCancel = True
@@ -111,7 +223,9 @@ End Sub
 
 ' ============================================================================== settings
 Private Function SavedControls() As Variant
-    SavedControls = Array("cboProvider", "cboProduct", "cboCrs", "cboPreset", "cboMinorColor", "cboMajorColor", _
+    SavedControls = Array("cboProvider", "cboProduct", "cboCrs", "cboPreset", _
+        "cboLvlMajLine", "cboClrMajLine", "cboLsMajLine", "cboLvlMajText", "cboClrMajText", "cboLsMajText", _
+        "cboLvlMinLine", "cboClrMinLine", "cboLsMinLine", "cboLvlMinText", "cboClrMinText", "cboLsMinText", "chkLabelMinor", _
         "chkContours", "chkSmooth", "chkWriteDem", "chkRemoveOld", "chkLabel", "chkMask", "chkAttachPc", "chkGround", _
         "chkFootprints", "chkAutoAttach", "chkClip", "txtMinor", "txtMajor", "txtCell", "txtSpacing", "txtTextH", "txtHalo", "txtFolder")
 End Function
@@ -124,7 +238,12 @@ Private Sub LoadSettings()
         v = LoadSetting(CStr(nm), Chr$(1))
         If v <> Chr$(1) Then
             Select Case Left$(nm, 3)
-            Case "cbo": If Val(v) >= 0 And Val(v) < c.ListCount Then c.ListIndex = CLng(Val(v))
+            Case "cbo"
+                If c.Style = fmStyleDropDownCombo Then
+                    If Len(Trim$(v)) > 0 Then c.text = v
+                ElseIf Val(v) >= 0 And Val(v) < c.ListCount Then
+                    c.ListIndex = CLng(Val(v))
+                End If
             Case "chk": c.value = (v = "1")
             Case "txt": c.text = v
             End Select
@@ -138,7 +257,7 @@ Private Sub SaveSettings()
     For Each nm In SavedControls()
         Set c = Me.Controls(CStr(nm))
         Select Case Left$(nm, 3)
-        Case "cbo": StoreSetting CStr(nm), CStr(c.ListIndex)
+        Case "cbo": If c.Style = fmStyleDropDownCombo Then StoreSetting CStr(nm), c.text Else StoreSetting CStr(nm), CStr(c.ListIndex)
         Case "chk": StoreSetting CStr(nm), IIf(c.value, "1", "0")
         Case "txt": StoreSetting CStr(nm), c.text
         End Select
@@ -468,6 +587,15 @@ Private Sub btnDownload_Click()
         If lstTiles.Selected(i) Then sel.Add mTiles(i + 1)
     Next
     If sel.count = 0 Then MsgBox "Check at least one tile in the Search tab.", vbExclamation Or vbMsgBoxSetForeground, APP_NAME: Exit Sub
+    If chkContours.value Then
+        Dim probs As String
+        probs = SymbologyProblems()
+        If Len(probs) > 0 Then
+            mpTabs.value = 1
+            MsgBox "Fix the Contour symbology on the DEM & Contours tab:" & vbCrLf & vbCrLf & probs, vbExclamation Or vbMsgBoxSetForeground, APP_NAME
+            Exit Sub
+        End If
+    End If
     SaveSettings
     SetBusy True
     On Error GoTo Fail
@@ -705,12 +833,11 @@ Private Function ProcessDems(dems As Collection, ByVal folder As String, ByVal o
         SetProgress 0, "Tracing contours (" & ShortNum(minorIv) & "' interval)..."
         Set contours = TraceContours(dg, minorIv, Me)
         If chkRemoveOld.value Then
-            removed = RemovePreviousContours()
+            removed = RemovePreviousContours(ContourLevelNames())
             If removed > 0 Then LogMessage "Removed previous contours", removed & " element(s)"
         End If
-        WriteContours contours, outE, minorIv, majorIv, chkLabel.value, ParseNum(txtSpacing.text, 500), _
-                      ParseNum(txtTextH.text, 2.5), chkMask.value, ParseNum(txtHalo.text, 1.5), _
-                      mColorIdx(MaxL(0, cboMajorColor.ListIndex)), mColorIdx(MaxL(0, cboMinorColor.ListIndex)), nMaj, nMin, nLab, Me
+        WriteContours contours, outE, minorIv, majorIv, chkLabel.value, chkLabelMinor.value, ParseNum(txtSpacing.text, 500), _
+                      ParseNum(txtTextH.text, 2.5), chkMask.value, ParseNum(txtHalo.text, 1.5), ContourSymbology(), nMaj, nMin, nLab, Me
         out = out & vbCrLf & "Contours " & ShortNum(minorIv) & "'/" & ShortNum(majorIv) & "': " & nMaj & " major, " & nMin & " minor, " & nLab & " labels"
         If removed > 0 Then out = out & " (" & removed & " old removed)"
     End If

@@ -4,6 +4,12 @@ Option Explicit
 
 Private Const MAX_LINE_VERTS As Long = 4900
 Private mClipShape As Element
+' Symbology table indexes: each entry is Array(levelName, color, lineStyleName).
+Public Const SYM_MAJOR As Long = 0
+Public Const SYM_MAJOR_TEXT As Long = 1
+Public Const SYM_MINOR As Long = 2
+Public Const SYM_MINOR_TEXT As Long = 3
+
 
 Public Function FindLevel(ByVal name As String) As Level
     Dim lv As Level
@@ -12,7 +18,7 @@ Public Function FindLevel(ByVal name As String) As Level
     Next
 End Function
 
-Public Function EnsureLevel(ByVal name As String, ByVal color As Long, ByVal weight As Long) As Level
+Public Function EnsureLevel(ByVal name As String, ByVal color As Long, ByVal weight As Long, Optional ByVal ls As LineStyle = Nothing) As Level
     Dim lv As Level
     Set lv = FindLevel(name)
     If lv Is Nothing Then
@@ -20,10 +26,25 @@ Public Function EnsureLevel(ByVal name As String, ByVal color As Long, ByVal wei
         On Error Resume Next
         lv.ElementColor = color
         lv.ElementLineWeight = weight
+        If Not ls Is Nothing Then lv.ElementLineStyle = ls
         On Error GoTo 0
         ActiveDesignFile.Levels.Rewrite
     End If
     Set EnsureLevel = lv
+End Function
+
+' Line style by name ("0".."7" or any style in the DGN / its libraries). Falls back to solid "0".
+Public Function ResolveLineStyle(ByVal name As String) As LineStyle
+    Dim ls As LineStyle
+    On Error Resume Next
+    name = Trim$(name)
+    If Len(name) = 0 Then name = "0"
+    Set ls = ActiveDesignFile.LineStyles(name)
+    If ls Is Nothing Then
+        LogMessage "Line style not found", "'" & name & "' - using solid (0).", True
+        Set ls = ActiveDesignFile.LineStyles("0")
+    End If
+    Set ResolveLineStyle = ls
 End Function
 
 Private Function P3(ByVal x As Double, ByVal y As Double, ByVal z As Double) As Point3d
@@ -31,7 +52,8 @@ Private Function P3(ByVal x As Double, ByVal y As Double, ByVal z As Double) As 
 End Function
 
 ' Adds a linestring (feet coordinates in output CRS), splitting long lines.
-Public Function AddPolyline(xs() As Double, ys() As Double, ByVal zFt As Double, ByVal lv As Level, ByVal color As Long, ByVal weight As Long) As Long
+Public Function AddPolyline(xs() As Double, ys() As Double, ByVal zFt As Double, ByVal lv As Level, ByVal color As Long, ByVal weight As Long, _
+                            Optional ByVal ls As LineStyle = Nothing) As Long
     Dim n As Long, s As Long, e As Long, i As Long, pts() As Point3d, el As LineElement
     n = UBound(xs) + 1
     If n < 2 Then Exit Function
@@ -47,6 +69,7 @@ Public Function AddPolyline(xs() As Double, ys() As Double, ByVal zFt As Double,
         el.Level = lv
         el.Color = color
         el.LineWeight = weight
+        If Not ls Is Nothing Then el.LineStyle = ls
         ActiveModelReference.AddElement el
         AddPolyline = AddPolyline + 1
         s = e
@@ -97,18 +120,27 @@ Public Sub AddHalo(ByVal x As Double, ByVal y As Double, ByVal zFt As Double, By
     sh.Level = lv
     sh.Color = HALO_FILL_COLOR
     On Error Resume Next
+    sh.LineStyle = ActiveDesignFile.LineStyles("0")
     sh.FillColor = HALO_FILL_COLOR
     On Error GoTo 0
     ActiveModelReference.AddElement sh
 End Sub
 
 ' ------------------------------------------------------------------------------ contours
-' Writes contours. Returns "major|minor|labels" counts in the out parameters.
+Public Function DefaultContourSymbology() As Variant
+    DefaultContourSymbology = Array(Array(CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0"), _
+                                    Array(CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0"), _
+                                    Array(CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0"), _
+                                    Array(CONTOUR_MINOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0"))
+End Function
+
+' Writes contours on the levels / colors / line styles in sym. Returns major / minor / label counts in the out parameters.
 Public Sub WriteContours(contours As Collection, ByVal outEpsg As Long, ByVal minorIv As Double, ByVal majorIv As Double, _
-                         ByVal doLabels As Boolean, ByVal spacingFt As Double, ByVal textH As Double, ByVal maskBreak As Boolean, _
-                         ByVal haloPad As Double, ByVal majorColor As Long, ByVal minorColor As Long, _
+                         ByVal doLabels As Boolean, ByVal doMinorLabels As Boolean, ByVal spacingFt As Double, ByVal textH As Double, _
+                         ByVal maskBreak As Boolean, ByVal haloPad As Double, ByVal sym As Variant, _
                          ByRef nMajor As Long, ByRef nMinor As Long, ByRef nLabels As Long, ByVal progressForm As Object)
-    Dim lvMaj As Level, lvMin As Level, lvTxt As Level, lvMask As Level, ct As Variant, elev As Double
+    Dim lvs(0 To 3) As Level, lss(0 To 3) As LineStyle, clr(0 To 3) As Long, wt(0 To 3) As Long, g As Long
+    Dim ct As Variant, elev As Double, isMaj As Boolean, iLine As Long, iText As Long, doLab As Boolean, nLines As Long
     Dim xs() As Double, ys() As Double, total As Double, k As Long, i As Long, nLab As Long, stp As Double
     Dim st() As Double, gs() As Double, ge() As Double, lx() As Double, ly() As Double, lt() As Double
     Dim txt As String, halfW As Double, halfH As Double, charW As Double, pieces As Collection, pc As Variant
@@ -122,14 +154,23 @@ Public Sub WriteContours(contours As Collection, ByVal outEpsg As Long, ByVal mi
     ElseIf Abs(majorIv / minorIv - Round(majorIv / minorIv)) > 0.000001 Then
         LogMessage "Contour interval warning", "Major (" & ShortNum(majorIv) & ") is not a multiple of Minor (" & ShortNum(minorIv) & "); some major contours will be missing.", True
     End If
+    If IsEmpty(sym) Then sym = DefaultContourSymbology()
 
     BeginPlacement outEpsg
     LogMessage "Contour placement", PlacementNote()
     is3D = ActiveModelReference.Is3D
-    Set lvMaj = EnsureLevel(CONTOUR_MAJOR_LEVEL_NAME, majorColor, CONTOUR_MAJOR_WEIGHT)
-    Set lvMin = EnsureLevel(CONTOUR_MINOR_LEVEL_NAME, minorColor, CONTOUR_MINOR_WEIGHT)
-    Set lvTxt = EnsureLevel(CONTOUR_TEXT_LEVEL_NAME, majorColor, 1)
-    Set lvMask = EnsureLevel(CONTOUR_TEXT_MASK_LEVEL_NAME, HALO_FILL_COLOR, 0)
+    wt(SYM_MAJOR) = CONTOUR_MAJOR_WEIGHT: wt(SYM_MINOR) = CONTOUR_MINOR_WEIGHT
+    wt(SYM_MAJOR_TEXT) = CONTOUR_TEXT_WEIGHT: wt(SYM_MINOR_TEXT) = CONTOUR_TEXT_WEIGHT
+    Dim defSym As Variant, lvName As String: defSym = DefaultContourSymbology()
+    For g = 0 To 3
+        clr(g) = CLng(sym(g)(1))
+        If clr(g) < 0 Or clr(g) > 254 Then clr(g) = CLng(defSym(g)(1))
+        lvName = Trim$(CStr(sym(g)(0)))
+        If Len(lvName) = 0 Then lvName = CStr(defSym(g)(0))
+        Set lss(g) = ResolveLineStyle(CStr(sym(g)(2)))
+        Set lvs(g) = EnsureLevel(lvName, clr(g), wt(g), lss(g))
+        LogMessage "Contour level", lvName & "  color " & clr(g) & "  style " & lss(g).Name
+    Next
 
     textH = MaxD(0.5, textH)
     spacing = MaxD(50#, spacingFt)
@@ -145,58 +186,61 @@ Public Sub WriteContours(contours As Collection, ByVal outEpsg As Long, ByVal mi
         End If
         elev = ct(0): xs = ct(1): ys = ct(2)
         If is3D Then zFt = elev Else zFt = 0
-        If Not IsMajor(elev, majorIv) Then
-            nMinor = nMinor + AddPolyline(xs, ys, zFt, lvMin, minorColor, CONTOUR_MINOR_WEIGHT)
+        isMaj = IsMajor(elev, majorIv)
+        If isMaj Then
+            iLine = SYM_MAJOR: iText = SYM_MAJOR_TEXT: doLab = doLabels
         Else
-            txt = ElevText(elev)
-            total = PolyLength(xs, ys)
-            nLab = 0
-            If total >= 80# And doLabels Then
-                If total <= spacing Then
-                    nLab = 1: ReDim st(0 To 0): st(0) = total * 0.5
-                Else
-                    nLab = Int(total / spacing)
-                    If nLab < 1 Then nLab = 1
-                    ReDim st(0 To nLab - 1)
-                    stp = total / (nLab + 1)
-                    For i = 0 To nLab - 1: st(i) = stp * (i + 1): Next
-                End If
-                halfW = (Len(txt) * charW + 2# * pad) * 0.5
-                halfH = textH * 0.5 + pad
-                ReDim gs(0 To nLab - 1): ReDim ge(0 To nLab - 1)
-                ReDim lx(0 To nLab - 1): ReDim ly(0 To nLab - 1): ReDim lt(0 To nLab - 1)
-                For i = 0 To nLab - 1
-                    PointAt xs, ys, st(i), lx(i), ly(i), lt(i)
-                    If lt(i) > 1.5707963267949 Then
-                        lt(i) = lt(i) - 3.14159265358979
-                    ElseIf lt(i) < -1.5707963267949 Then
-                        lt(i) = lt(i) + 3.14159265358979
-                    End If
-                    gs(i) = st(i) - halfW: ge(i) = st(i) + halfW
-                Next
-            End If
-            If nLab > 0 And maskBreak Then
-                Set pieces = SplitByGaps(xs, ys, gs, ge, nLab)
+            iLine = SYM_MINOR: iText = SYM_MINOR_TEXT: doLab = doMinorLabels
+        End If
+        txt = ElevText(elev)
+        total = PolyLength(xs, ys)
+        nLab = 0
+        If total >= 80# And doLab Then
+            If total <= spacing Then
+                nLab = 1: ReDim st(0 To 0): st(0) = total * 0.5
             Else
-                Set pieces = New Collection
-                pieces.Add Array(xs, ys)
+                nLab = Int(total / spacing)
+                If nLab < 1 Then nLab = 1
+                ReDim st(0 To nLab - 1)
+                stp = total / (nLab + 1)
+                For i = 0 To nLab - 1: st(i) = stp * (i + 1): Next
             End If
-            For Each pc In pieces
-                sx = pc(0): sy = pc(1)
-                nMajor = nMajor + AddPolyline(sx, sy, zFt, lvMaj, majorColor, CONTOUR_MAJOR_WEIGHT)
-            Next
+            halfW = (Len(txt) * charW + 2# * pad) * 0.5
+            halfH = textH * 0.5 + pad
+            ReDim gs(0 To nLab - 1): ReDim ge(0 To nLab - 1)
+            ReDim lx(0 To nLab - 1): ReDim ly(0 To nLab - 1): ReDim lt(0 To nLab - 1)
             For i = 0 To nLab - 1
-                If maskBreak Then AddHalo lx(i), ly(i), zFt, lt(i), halfW, halfH, lvMask
-                On Error Resume Next
-                If AddCenteredText(txt, lx(i), ly(i), zFt, lt(i), textH, lvTxt, majorColor) Then nLabels = nLabels + 1
-                If Err.Number <> 0 Then WriteLog "Label failed: " & Err.Description: Err.Clear
-                On Error GoTo 0
+                PointAt xs, ys, st(i), lx(i), ly(i), lt(i)
+                If lt(i) > 1.5707963267949 Then
+                    lt(i) = lt(i) - 3.14159265358979
+                ElseIf lt(i) < -1.5707963267949 Then
+                    lt(i) = lt(i) + 3.14159265358979
+                End If
+                gs(i) = st(i) - halfW: ge(i) = st(i) + halfW
             Next
         End If
+        If nLab > 0 And maskBreak Then
+            Set pieces = SplitByGaps(xs, ys, gs, ge, nLab)
+        Else
+            Set pieces = New Collection
+            pieces.Add Array(xs, ys)
+        End If
+        nLines = 0
+        For Each pc In pieces
+            sx = pc(0): sy = pc(1)
+            nLines = nLines + AddPolyline(sx, sy, zFt, lvs(iLine), clr(iLine), wt(iLine), lss(iLine))
+        Next
+        If isMaj Then nMajor = nMajor + nLines Else nMinor = nMinor + nLines
+        For i = 0 To nLab - 1
+            If maskBreak Then AddHalo lx(i), ly(i), zFt, lt(i), halfW, halfH, lvs(iText)
+            On Error Resume Next
+            If AddCenteredText(txt, lx(i), ly(i), zFt, lt(i), textH, lvs(iText), clr(iText)) Then nLabels = nLabels + 1
+            If Err.Number <> 0 Then WriteLog "Label failed: " & Err.Description: Err.Clear
+            On Error GoTo 0
+        Next
     Next
     LogMessage "Generated VDOT Contours & Masked Labels", "Major Segments: " & nMajor & " | Minor: " & nMinor & " | Labels: " & nLabels
 End Sub
-
 ' ------------------------------------------------------------------------------ removal
 Public Function RemoveElementsOnLevels(names As Variant) As Long
     Dim nm As Variant, lv As Level, sc As ElementScanCriteria, ee As ElementEnumerator, arr() As Element, i As Long, any_ As Boolean
@@ -217,8 +261,26 @@ Public Function RemoveElementsOnLevels(names As Variant) As Long
     Next
 End Function
 
-Public Function RemovePreviousContours() As Long
-    RemovePreviousContours = RemoveElementsOnLevels(Array(CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MINOR_LEVEL_NAME, CONTOUR_TEXT_LEVEL_NAME, CONTOUR_TEXT_MASK_LEVEL_NAME))
+' Clears the given contour levels (the four in use), the default GIS_USGS levels and the legacy SURVEY_LiDAR_Contours levels.
+Public Function RemovePreviousContours(Optional ByVal levelNames As Variant) As Long
+    Dim names As Collection, nm As Variant, arr() As String, i As Long
+    Set names = New Collection
+    On Error Resume Next
+    If Not IsMissing(levelNames) Then
+        For Each nm In levelNames
+            If Len(Trim$(CStr(nm))) > 0 Then names.Add Trim$(CStr(nm)), LCase$(Trim$(CStr(nm)))
+        Next
+    End If
+    For Each nm In Array(CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_TEXT_LEVEL_NAME)
+        names.Add CStr(nm), LCase$(CStr(nm))
+    Next
+    For Each nm In Split(LEGACY_CONTOUR_LEVELS, "|")
+        names.Add CStr(nm), LCase$(CStr(nm))
+    Next
+    On Error GoTo 0
+    ReDim arr(0 To names.Count - 1)
+    For i = 1 To names.Count: arr(i - 1) = names(i): Next
+    RemovePreviousContours = RemoveElementsOnLevels(arr)
 End Function
 
 ' ------------------------------------------------------------------------------ tile index
