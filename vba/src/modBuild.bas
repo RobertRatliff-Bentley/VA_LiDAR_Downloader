@@ -38,12 +38,13 @@ Private Function Cbo(p As Object, nm As String, l As Single, t As Single, w As S
     Set Cbo = Ctl(p, "Forms.ComboBox.1", nm, "", l, t, w, 18, tip)
 End Function
 
-' One Contour Symbology row: caption + editable Level / Color / Line style combos.
+' One Contour Symbology row: caption + editable Level / Color / Line style / Weight combos.
 Private Sub SymRow(pg As Object, ByVal key As String, ByVal cap As String, ByVal t As Single, ByVal what As String, ByVal defLevel As String)
     Lbl pg, "lblSym" & key, cap & ":", 8, t, 100
-    Cbo pg, "cboLvl" & key, 110, t, 200, "Level for the " & what & ".|Pick a level from the DGN or type a new name (default " & defLevel & ").|A missing level is created with this color and line style."
-    Cbo pg, "cboClr" & key, 316, t, 110, "Color for the " & what & ".|Pick a color or type a MicroStation color number (0-254)."
-    Cbo pg, "cboLs" & key, 432, t, 138, "Line style for the " & what & ".|Pick a style from the DGN or type its name (0-7 are the standard styles)."
+    Cbo pg, "cboLvl" & key, 110, t, 186, "Level for the " & what & ".|Pick a level from the DGN or type a new name (default " & defLevel & ").|A missing level is created with this color, line style and weight."
+    Cbo pg, "cboClr" & key, 302, t, 100, "Color for the " & what & ".|Pick a color or type a MicroStation color number (0-254)."
+    Cbo pg, "cboLs" & key, 408, t, 108, "Line style for the " & what & ".|Pick a style from the DGN or type its name (0-7 are the standard styles)."
+    Cbo pg, "cboWt" & key, 522, t, 48, "Line weight for the " & what & ".|Pick or type a MicroStation weight (0-31)."
 End Sub
 
 Public Sub BuildForm()
@@ -123,9 +124,10 @@ Public Sub BuildForm()
     Lbl pg, "lblCell", "Grid cell (ft):", 280, 104, 80
     Txt pg, "txtCell", 362, 104, 50, "DEM grid spacing used for contouring, in feet. Smaller is more detailed but slower.|It is enlarged automatically for very large areas."
     Set c = Lbl(pg, "lblSymHdr", "Contour symbology", 8, 128, 100): c.FontBold = True
-    Set c = Lbl(pg, "lblSymLevel", "Level", 110, 128, 200): c.FontBold = True
-    Set c = Lbl(pg, "lblSymColor", "Color", 316, 128, 110): c.FontBold = True
-    Set c = Lbl(pg, "lblSymStyle", "Line style", 432, 128, 138): c.FontBold = True
+    Set c = Lbl(pg, "lblSymLevel", "Level", 110, 128, 186): c.FontBold = True
+    Set c = Lbl(pg, "lblSymColor", "Color", 302, 128, 100): c.FontBold = True
+    Set c = Lbl(pg, "lblSymStyle", "Line style", 408, 128, 108): c.FontBold = True
+    Set c = Lbl(pg, "lblSymWeight", "Weight", 522, 128, 48): c.FontBold = True
     SymRow pg, "MajLine", "Major contours", 148, "major (index) contour lines", "GIS_USGS_MAJOR_INDEX"
     SymRow pg, "MajText", "Major labels", 170, "major contour elevation labels and their masks", "GIS_USGS_MAJOR_INDEX_TEXT"
     SymRow pg, "MinLine", "Minor contours", 192, "minor (intermediate) contour lines", "GIS_USGS_MINOR_INDEX"

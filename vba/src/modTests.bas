@@ -145,8 +145,8 @@ Public Sub TestDgn()
     W_ "contours=" & cs.Count & " " & PlacementNote()
     Dim nMaj As Long, nMin As Long, nLab As Long
     Dim sym As Variant: sym = DefaultContourSymbology()
-    sym(SYM_MAJOR) = Array(CONTOUR_MAJOR_LEVEL_NAME, 3, "3")
-    sym(SYM_MINOR_TEXT) = Array(CONTOUR_MINOR_TEXT_LEVEL_NAME, 5, "0")
+    sym(SYM_MAJOR) = Array(CONTOUR_MAJOR_LEVEL_NAME, 3, "3", 4)
+    sym(SYM_MINOR_TEXT) = Array(CONTOUR_MINOR_TEXT_LEVEL_NAME, 5, "0", 3)
     WriteContours cs, 2284, 10, 50, True, True, 300, 8, True, 1.5, sym, nMaj, nMin, nLab, Nothing
     W_ "written major=" & nMaj & " minor=" & nMin & " labels=" & nLab
     W_ "on levels: maj=" & CountOnLevel(CONTOUR_MAJOR_LEVEL_NAME) & " majTxt=" & CountOnLevel(CONTOUR_MAJOR_TEXT_LEVEL_NAME) & " min=" & CountOnLevel(CONTOUR_MINOR_LEVEL_NAME) & " minTxt=" & CountOnLevel(CONTOUR_MINOR_TEXT_LEVEL_NAME)
@@ -168,7 +168,7 @@ Public Sub TestDgn()
     Loop
     If Not ee.Current Is Nothing Then
         Set e = ee.Current: rg = e.Range
-        W_ "first label type=" & e.Type & " text='" & e.AsTextElement.Text & "' range=" & Format(rg.High.X - rg.Low.X, "0.00") & "x" & Format(rg.High.Y - rg.Low.Y, "0.00") & " z=" & Format(rg.Low.Z, "0.00") & " color=" & e.Color & " tsColor=" & e.AsTextElement.TextStyle.Color & " lvl=" & e.Level.Name
+        W_ "first label type=" & e.Type & " text='" & e.AsTextElement.Text & "' range=" & Format(rg.High.X - rg.Low.X, "0.00") & "x" & Format(rg.High.Y - rg.Low.Y, "0.00") & " z=" & Format(rg.Low.Z, "0.00") & " color=" & e.Color & " weight=" & e.LineWeight & " tsColor=" & e.AsTextElement.TextStyle.Color & " lvl=" & e.Level.Name
     End If
     If LoadSetting("testKeep", "0") <> "1" Then
         W_ "removed contours=" & RemovePreviousContours() & " index=" & RemoveElementsOnLevels(Array(INDEX_LEVEL_NAME))

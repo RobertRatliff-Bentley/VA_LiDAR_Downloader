@@ -70,10 +70,10 @@ Private Sub UserForm_Initialize()
 
     ' defaults
     cboProvider.ListIndex = 0: cboProduct.ListIndex = 1: cboCrs.ListIndex = 0: cboPreset.ListIndex = 0
-    SetSymRow "MajLine", CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0"
-    SetSymRow "MajText", CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0"
-    SetSymRow "MinLine", CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0"
-    SetSymRow "MinText", CONTOUR_MINOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0"
+    SetSymRow "MajLine", CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0", CONTOUR_MAJOR_WEIGHT
+    SetSymRow "MajText", CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0", CONTOUR_TEXT_WEIGHT
+    SetSymRow "MinLine", CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0", CONTOUR_MINOR_WEIGHT
+    SetSymRow "MinText", CONTOUR_MINOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0", CONTOUR_TEXT_WEIGHT
     chkLabelMinor.value = False
     chkContours.value = True: chkSmooth.value = True: chkWriteDem.value = True: chkRemoveOld.value = True
     chkLabel.value = True: chkMask.value = True: chkAttachPc.value = True: chkGround.value = True
@@ -141,14 +141,29 @@ Private Sub FillSymbology()
             For Each nm In lsNames: .AddItem nm: Next
             .Style = fmStyleDropDownCombo: .MatchEntry = fmMatchEntryComplete
         End With
+        With Me.Controls("cboWt" & k)
+            .Clear
+            For i = 0 To 31: .AddItem CStr(i): Next
+            .Style = fmStyleDropDownCombo: .MatchEntry = fmMatchEntryComplete
+        End With
     Next
 End Sub
 
-Private Sub SetSymRow(ByVal key As String, ByVal levelName As String, ByVal colorIdx As Long, ByVal styleName As String)
+Private Sub SetSymRow(ByVal key As String, ByVal levelName As String, ByVal colorIdx As Long, ByVal styleName As String, ByVal weight As Long)
     Me.Controls("cboLvl" & key).text = levelName
     Me.Controls("cboClr" & key).text = ColorText(colorIdx)
     Me.Controls("cboLs" & key).text = styleName
+    Me.Controls("cboWt" & key).text = CStr(weight)
 End Sub
+
+' "0".."31" -> weight. Returns -1 when the text is not a valid weight.
+Private Function ParseWeight(ByVal s As String) As Long
+    ParseWeight = -1
+    s = Trim$(s)
+    If Len(s) = 0 Or Len(s) > 2 Then Exit Function
+    If Not s Like String(Len(s), "#") Then Exit Function
+    If Val(s) <= 31 Then ParseWeight = CLng(Val(s))
+End Function
 
 Private Function ColorText(ByVal idx As Long) As String
     Dim i As Long
@@ -188,16 +203,18 @@ Private Function SymbologyProblems() As String
         End If
         If ParseColor(Me.Controls("cboClr" & k).text) < 0 Then msg = msg & "- " & caps(i) & ": color '" & Me.Controls("cboClr" & k).text & "' is not a color name or a number 0-254." & vbCrLf
         If Len(Trim$(Me.Controls("cboLs" & k).text)) = 0 Then msg = msg & "- " & caps(i) & ": line style is empty." & vbCrLf
+        If ParseWeight(Me.Controls("cboWt" & k).text) < 0 Then msg = msg & "- " & caps(i) & ": weight '" & Me.Controls("cboWt" & k).text & "' is not a number 0-31." & vbCrLf
         i = i + 1
     Next
     SymbologyProblems = msg
 End Function
 
-' Array(levelName, color, lineStyleName) for each row, in SYM_* order.
+' Array(levelName, color, lineStyleName, weight) for each row, in SYM_* order.
 Private Function ContourSymbology() As Variant
     Dim k As Variant, out(0 To 3) As Variant, i As Long
     For Each k In SymKeys()
-        out(i) = Array(Trim$(Me.Controls("cboLvl" & k).text), ParseColor(Me.Controls("cboClr" & k).text), Trim$(Me.Controls("cboLs" & k).text))
+        out(i) = Array(Trim$(Me.Controls("cboLvl" & k).text), ParseColor(Me.Controls("cboClr" & k).text), Trim$(Me.Controls("cboLs" & k).text), _
+                       ParseWeight(Me.Controls("cboWt" & k).text))
         i = i + 1
     Next
     ContourSymbology = out
@@ -224,8 +241,8 @@ End Sub
 ' ============================================================================== settings
 Private Function SavedControls() As Variant
     SavedControls = Array("cboProvider", "cboProduct", "cboCrs", "cboPreset", _
-        "cboLvlMajLine", "cboClrMajLine", "cboLsMajLine", "cboLvlMajText", "cboClrMajText", "cboLsMajText", _
-        "cboLvlMinLine", "cboClrMinLine", "cboLsMinLine", "cboLvlMinText", "cboClrMinText", "cboLsMinText", "chkLabelMinor", _
+        "cboLvlMajLine", "cboClrMajLine", "cboLsMajLine", "cboWtMajLine", "cboLvlMajText", "cboClrMajText", "cboLsMajText", "cboWtMajText", _
+        "cboLvlMinLine", "cboClrMinLine", "cboLsMinLine", "cboWtMinLine", "cboLvlMinText", "cboClrMinText", "cboLsMinText", "cboWtMinText", "chkLabelMinor", _
         "chkContours", "chkSmooth", "chkWriteDem", "chkRemoveOld", "chkLabel", "chkMask", "chkAttachPc", "chkGround", _
         "chkFootprints", "chkAutoAttach", "chkClip", "txtMinor", "txtMajor", "txtCell", "txtSpacing", "txtTextH", "txtHalo", "txtFolder")
 End Function

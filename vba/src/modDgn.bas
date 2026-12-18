@@ -78,7 +78,7 @@ End Function
 
 ' Text centered on (x, y) feet, rotated theta radians.
 Public Function AddCenteredText(ByVal txt As String, ByVal x As Double, ByVal y As Double, ByVal zFt As Double, ByVal theta As Double, _
-                                ByVal heightFt As Double, ByVal lv As Level, ByVal color As Long) As Boolean
+                                ByVal heightFt As Double, ByVal lv As Level, ByVal color As Long, Optional ByVal weight As Long = -1) As Boolean
     Dim te As TextElement, m As Matrix3d, org As Point3d, rg As Range3d, off As Point3d, h As Double, ann As Boolean
     ' Text sizes are model feet; the model's annotation scale would otherwise multiply them (e.g. x600 at 1"=50').
     ann = ActiveSettings.AnnotationScaleEnabled
@@ -93,6 +93,7 @@ Public Function AddCenteredText(ByVal txt As String, ByVal x As Double, ByVal y 
     te.TextStyle.Color = color
     te.Level = lv
     te.Color = color
+    If weight >= 0 Then te.LineWeight = weight
     rg = te.Range
     off.X = org.X - (rg.Low.X + rg.High.X) / 2
     off.Y = org.Y - (rg.Low.Y + rg.High.Y) / 2
@@ -128,13 +129,13 @@ End Sub
 
 ' ------------------------------------------------------------------------------ contours
 Public Function DefaultContourSymbology() As Variant
-    DefaultContourSymbology = Array(Array(CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0"), _
-                                    Array(CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0"), _
-                                    Array(CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0"), _
-                                    Array(CONTOUR_MINOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0"))
+    DefaultContourSymbology = Array(Array(CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0", CONTOUR_MAJOR_WEIGHT), _
+                                    Array(CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0", CONTOUR_TEXT_WEIGHT), _
+                                    Array(CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0", CONTOUR_MINOR_WEIGHT), _
+                                    Array(CONTOUR_MINOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0", CONTOUR_TEXT_WEIGHT))
 End Function
 
-' Writes contours on the levels / colors / line styles in sym. Returns major / minor / label counts in the out parameters.
+' Writes contours on the levels / colors / line styles / weights in sym. Returns major / minor / label counts in the out parameters.
 Public Sub WriteContours(contours As Collection, ByVal outEpsg As Long, ByVal minorIv As Double, ByVal majorIv As Double, _
                          ByVal doLabels As Boolean, ByVal doMinorLabels As Boolean, ByVal spacingFt As Double, ByVal textH As Double, _
                          ByVal maskBreak As Boolean, ByVal haloPad As Double, ByVal sym As Variant, _
@@ -159,17 +160,18 @@ Public Sub WriteContours(contours As Collection, ByVal outEpsg As Long, ByVal mi
     BeginPlacement outEpsg
     LogMessage "Contour placement", PlacementNote()
     is3D = ActiveModelReference.Is3D
-    wt(SYM_MAJOR) = CONTOUR_MAJOR_WEIGHT: wt(SYM_MINOR) = CONTOUR_MINOR_WEIGHT
-    wt(SYM_MAJOR_TEXT) = CONTOUR_TEXT_WEIGHT: wt(SYM_MINOR_TEXT) = CONTOUR_TEXT_WEIGHT
     Dim defSym As Variant, lvName As String: defSym = DefaultContourSymbology()
     For g = 0 To 3
         clr(g) = CLng(sym(g)(1))
         If clr(g) < 0 Or clr(g) > 254 Then clr(g) = CLng(defSym(g)(1))
+        wt(g) = -1
+        If UBound(sym(g)) >= 3 Then wt(g) = CLng(sym(g)(3))
+        If wt(g) < 0 Or wt(g) > 31 Then wt(g) = CLng(defSym(g)(3))
         lvName = Trim$(CStr(sym(g)(0)))
         If Len(lvName) = 0 Then lvName = CStr(defSym(g)(0))
         Set lss(g) = ResolveLineStyle(CStr(sym(g)(2)))
         Set lvs(g) = EnsureLevel(lvName, clr(g), wt(g), lss(g))
-        LogMessage "Contour level", lvName & "  color " & clr(g) & "  style " & lss(g).Name
+        LogMessage "Contour level", lvName & "  color " & clr(g) & "  style " & lss(g).Name & "  weight " & wt(g)
     Next
 
     textH = MaxD(0.5, textH)
@@ -234,7 +236,7 @@ Public Sub WriteContours(contours As Collection, ByVal outEpsg As Long, ByVal mi
         For i = 0 To nLab - 1
             If maskBreak Then AddHalo lx(i), ly(i), zFt, lt(i), halfW, halfH, lvs(iText)
             On Error Resume Next
-            If AddCenteredText(txt, lx(i), ly(i), zFt, lt(i), textH, lvs(iText), clr(iText)) Then nLabels = nLabels + 1
+            If AddCenteredText(txt, lx(i), ly(i), zFt, lt(i), textH, lvs(iText), clr(iText), wt(iText)) Then nLabels = nLabels + 1
             If Err.Number <> 0 Then WriteLog "Label failed: " & Err.Description: Err.Clear
             On Error GoTo 0
         Next
