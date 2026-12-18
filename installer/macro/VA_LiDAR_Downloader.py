@@ -49,7 +49,8 @@ from PyQt5.QtWidgets import (
     QApplication, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QProgressBar,
     QCheckBox, QLineEdit, QGroupBox, QMessageBox, QHeaderView, QAbstractItemView,
-    QDoubleSpinBox, QTabWidget, QWidget, QFrame, QGridLayout, QSizePolicy, QAbstractSpinBox
+    QDoubleSpinBox, QTabWidget, QWidget, QFrame, QGridLayout, QSizePolicy, QAbstractSpinBox,
+    QScrollArea
 )
 from PyQt5.QtCore import Qt, QThread, QTimer, QSettings, pyqtSignal, QByteArray
 from PyQt5.QtGui import QPixmap, QIcon
@@ -214,10 +215,38 @@ INDEX_LEVEL_NAME = "SURVEY_LiDAR_Index"
 POINTCLOUD_LEVEL_NAME = "SURVEY_LiDAR_PointCloud"
 RASTER_DEM_LEVEL_NAME = "SURVEY_LiDAR_DEM_Raster"
 FENCE_CLIP_LEVEL_NAME = "SURVEY_LiDAR_ClipBoundary"
-CONTOUR_MAJOR_LEVEL_NAME = "SURVEY_LiDAR_Contours_Major"
-CONTOUR_MINOR_LEVEL_NAME = "SURVEY_LiDAR_Contours_Minor"
-CONTOUR_TEXT_LEVEL_NAME = "SURVEY_LiDAR_Contours_Text"
-CONTOUR_TEXT_MASK_LEVEL_NAME = "SURVEY_LiDAR_Contours_Text_Mask"
+CONTOUR_MAJOR_LEVEL_NAME = "GIS_USGS_MAJOR_INDEX"
+CONTOUR_MAJOR_TEXT_LEVEL_NAME = "GIS_USGS_MAJOR_INDEX_TEXT"
+CONTOUR_MINOR_LEVEL_NAME = "GIS_USGS_MINOR_INDEX"
+CONTOUR_MINOR_TEXT_LEVEL_NAME = "GIS_USGS_MINOR_INDEX_TEXT"
+CONTOUR_TEXT_WEIGHT = 1
+
+# Names offered in the contour Level dropdowns (any other name can still be typed).
+CONTOUR_LEVEL_CHOICES = (
+    CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_TEXT_LEVEL_NAME,
+    CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_TEXT_LEVEL_NAME,
+    "GIS_USGS_LIDAR_MAJOR_INDEX", "GIS_USGS_LIDAR_MAJOR_INDEX_TEXT",
+    "GIS_USGS_LIDAR_MINOR_INDEX", "GIS_USGS_LIDAR_MINOR_INDEX_TEXT",
+)
+# Levels used by earlier versions; still cleared by "Remove previous contours".
+LEGACY_CONTOUR_LEVEL_NAMES = (
+    "SURVEY_LiDAR_Contours_Major", "SURVEY_LiDAR_Contours_Minor",
+    "SURVEY_LiDAR_Contours_Text", "SURVEY_LiDAR_Contours_Text_Mask",
+)
+
+# Contour symbology rows: key -> (caption, default level, default color, default line style, default weight)
+CONTOUR_SYMBOLOGY_ROWS = (
+    ("major_line", "Major contours", CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0", CONTOUR_MAJOR_WEIGHT),
+    ("major_text", "Major labels", CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MAJOR_COLOR, "0", CONTOUR_TEXT_WEIGHT),
+    ("minor_line", "Minor contours", CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0", CONTOUR_MINOR_WEIGHT),
+    ("minor_text", "Minor labels", CONTOUR_MINOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_COLOR, "0", CONTOUR_TEXT_WEIGHT),
+)
+
+
+def default_contour_symbology() -> dict:
+    """{row_key: {"level", "color", "style", "weight"}} using the GIS_USGS defaults."""
+    return {key: {"level": lvl, "color": clr, "style": ls, "weight": wt}
+            for key, _cap, lvl, clr, ls, wt in CONTOUR_SYMBOLOGY_ROWS}
 
 
 # ==============================================================================
@@ -1314,8 +1343,8 @@ def create_3d_text_halo_mask_shape(
     z_offset_uor: float = 0.0
 ) -> bool:
     """
-    Creates a 3D rectangular wipeout / mask shape just beneath the text on
-    SURVEY_LiDAR_Contours_Text_Mask, filled with the view background color so it hides the
+    Creates a 3D rectangular wipeout / mask shape just beneath the text on the label level,
+    filled with the view background color so it hides the
     contour linework behind the label in both light and dark view backgrounds.
     """
     try:
@@ -1369,7 +1398,8 @@ def create_3d_text_element_in_dgn(
     dgn_model,
     dgn_file,
     theta: float = 0.0,
-    color: int = None
+    color: int = None,
+    weight: int = None
 ) -> bool:
     """
     Creates a 3D text element centred on origin_uor, rotated by theta (radians) in plan.
@@ -1402,6 +1432,8 @@ def create_3d_text_element_in_dgn(
             prop_setter.SetLevel(level_id)
             if color is not None:
                 prop_setter.SetColor(int(color))
+            if weight is not None:
+                prop_setter.SetWeight(int(weight))
             prop_setter.Apply(eeh)
             return (eeh.AddToModel() == BentleyStatus.eSUCCESS)
     except Exception as ex:
@@ -1429,19 +1461,27 @@ def process_major_contour_labeling_and_breaking(
     uor_per_ft: float,
     label_major_contours: bool = True,
     origin: tuple = (0.0, 0.0, 0.0),
-    major_color: int = None
+    major_color: int = None,
+    line_weight: int = None,
+    line_style: int = 0,
+    text_color: int = None,
+    text_weight: int = None
 ) -> tuple:
     """
-    Processes Major contours:
+    Processes one contour group (major or minor):
     1. Computes label locations and tangent angles.
     2. Calculates label footprint gaps [station - half_gap, station + half_gap].
-    3. Physically splits major contour polylines around each label footprint.
+    3. Physically splits contour polylines around each label footprint.
     4. Creates 3D text halo wipeouts and 3D elevation labels.
-    5. Draws broken major contour line segments into the DGN.
-    Returns (major_elements_created, labels_placed_count).
+    5. Draws broken contour line segments into the DGN.
+    Returns (line_elements_created, labels_placed_count).
     """
     if major_color is None:
         major_color = CONTOUR_MAJOR_COLOR
+    if line_weight is None:
+        line_weight = CONTOUR_MAJOR_WEIGHT
+    if text_color is None:
+        text_color = major_color
     is_3d = dgn_model.Is3d()
     height_uor = max(0.5, float(text_height_ft)) * uor_per_ft
     spacing_ft = max(50.0, float(label_spacing_ft))
@@ -1528,32 +1568,9 @@ def process_major_contour_labeling_and_breaking(
             for xv, yv in sub_c:
                 pts_uor.append(DPoint3d(float(xv) * uor_per_ft + origin[0],
                                         float(yv) * uor_per_ft + origin[1], z_uor))
-
-            eeh = EditElementHandle()
-            created = False
-            try:
-                cv = CurveVector.CreateLinear(pts_uor, CurveVector.eBOUNDARY_TYPE_Open, False)
-                if cv is not None:
-                    status = DraftingElementSchema.ToElement(eeh, cv, None, is_3d, dgn_model)
-                    created = (status == BentleyStatus.eSUCCESS)
-            except Exception:
-                pass
-
-            if not created and "LineStringHandler" in globals():
-                try:
-                    status = LineStringHandler.CreateLineStringElement(eeh, None, pts_uor, is_3d, dgn_model)
-                    created = (status == BentleyStatus.eSUCCESS)
-                except Exception:
-                    pass
-
-            if created:
-                prop_setter = ElementPropertiesSetter()
-                prop_setter.SetLevel(major_lvl_id)
-                prop_setter.SetColor(int(major_color))
-                prop_setter.SetWeight(int(CONTOUR_MAJOR_WEIGHT))
-                prop_setter.Apply(eeh)
-                if eeh.AddToModel() == BentleyStatus.eSUCCESS:
-                    major_elem_count += 1
+            if _add_linestring_to_model(pts_uor, major_lvl_id, dgn_model, color=major_color,
+                                        weight=line_weight, style=line_style):
+                major_elem_count += 1
 
         # Place Text Labels & Halo Wipeout Shapes
         for (pt_x, pt_y), theta, half_w_ft, half_h_ft in label_data:
@@ -1577,7 +1594,7 @@ def process_major_contour_labeling_and_breaking(
             )
             if create_3d_text_element_in_dgn(
                 elev_str, origin_uor, rot_matrix, height_uor, text_lvl_id, dgn_model, dgn_file, theta,
-                color=major_color
+                color=text_color, weight=text_weight
             ):
                 labels_placed += 1
 
@@ -1948,7 +1965,8 @@ def compute_contour_polylines_from_grid(xs, ys, grid: np.ndarray, minor_interval
     return out
 
 
-def _add_linestring_to_model(pts_uor, level_id: int, dgn_model, color: int = None, weight: int = None) -> bool:
+def _add_linestring_to_model(pts_uor, level_id: int, dgn_model, color: int = None, weight: int = None,
+                             style: int = None) -> bool:
     is_3d = dgn_model.Is3d()
     eeh = EditElementHandle()
     created = False
@@ -1972,19 +1990,98 @@ def _add_linestring_to_model(pts_uor, level_id: int, dgn_model, color: int = Non
         prop_setter.SetColor(int(color))
     if weight is not None:
         prop_setter.SetWeight(int(weight))
+    if style is not None:
+        try:
+            prop_setter.SetLinestyle(int(style), None)
+        except Exception:
+            pass
     prop_setter.Apply(eeh)
     return eeh.AddToModel() == BentleyStatus.eSUCCESS
 
 
-CONTOUR_LEVEL_NAMES = (
-    CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MINOR_LEVEL_NAME,
-    CONTOUR_TEXT_LEVEL_NAME, CONTOUR_TEXT_MASK_LEVEL_NAME,
-)
+def list_line_style_names(dgn_file=None) -> list:
+    """Standard styles 0-7 followed by the named line styles available to the active DGN."""
+    names = [str(i) for i in range(8)]
+    seen = set(names)
+    try:
+        if dgn_file is None:
+            _, dgn_file, _ = get_active_model_and_uor()
+        ls_map = LineStyleManager.GetLineStyleMap(dgn_file) if dgn_file is not None else None
+        extra = []
+        for entry in (ls_map or []):
+            try:
+                nm = str(entry.GetStyleName()).strip()
+            except Exception:
+                continue
+            if nm and nm.lower() not in seen:
+                seen.add(nm.lower())
+                extra.append(nm)
+        names.extend(sorted(extra, key=str.lower))
+    except Exception:
+        pass
+    return names
 
 
-def remove_previous_contours_from_dgn() -> int:
+def resolve_line_style_id(name, dgn_file) -> int:
+    """Line style name or number -> style id; unknown names fall back to 0 (solid)."""
+    text = str(name if name is not None else "").strip()
+    if not text:
+        return 0
+    if text.isdigit() and 0 <= int(text) <= 7:
+        return int(text)
+    try:
+        style_id = int(LineStyleManager.GetNumberFromName(text, dgn_file, True))
+        # 0 means "not found" for a named style; BYLEVEL / BYCELL are not real styles.
+        if style_id not in (0, STYLE_BYLEVEL, STYLE_BYCELL):
+            return style_id
+    except Exception:
+        pass
+    log_message("Contour line style", f"Line style '{text}' was not found; using 0 (solid).",
+                OutputMessagePriority.eWarning)
+    return 0
+
+
+def _sym_int(value, default: int, low: int, high: int) -> int:
+    """Accepts 3, '3' or 'Red (3)'; out-of-range or unreadable values fall back to default."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        num = int(value)
+    else:
+        m = re.search(r"(-?\d+)\s*\)?\s*$", str(value if value is not None else ""))
+        num = int(m.group(1)) if m else None
+    return num if num is not None and low <= num <= high else int(default)
+
+
+def normalize_contour_symbology(symbology) -> dict:
+    """Fills missing / invalid entries in a symbology dict with the GIS_USGS defaults."""
+    out = default_contour_symbology()
+    for key, row in (symbology or {}).items():
+        if key not in out or not isinstance(row, dict):
+            continue
+        d = out[key]
+        lvl = str(row.get("level") or "").strip()
+        if lvl:
+            d["level"] = lvl
+        d["color"] = _sym_int(row.get("color"), d["color"], 0, 254)
+        d["weight"] = _sym_int(row.get("weight"), d["weight"], 0, 31)
+        ls = str(row.get("style") if row.get("style") is not None else "").strip()
+        if ls:
+            d["style"] = ls
+    return out
+
+
+def contour_level_names(symbology=None) -> tuple:
+    """Every level this tool writes contours to (current symbology + legacy names), de-duplicated."""
+    sym = normalize_contour_symbology(symbology)
+    names = []
+    for nm in [sym[k]["level"] for k, *_ in CONTOUR_SYMBOLOGY_ROWS] + list(LEGACY_CONTOUR_LEVEL_NAMES):
+        if nm.lower() not in [n.lower() for n in names]:
+            names.append(nm)
+    return tuple(names)
+
+
+def remove_previous_contours_from_dgn(symbology=None) -> int:
     """Deletes every element on this tool's contour/label levels in the active model. Returns the count."""
-    return remove_elements_on_levels(CONTOUR_LEVEL_NAMES)
+    return remove_elements_on_levels(contour_level_names(symbology))
 
 
 def remove_elements_on_levels(level_names) -> int:
@@ -2033,11 +2130,13 @@ def write_contours_into_dgn(
     text_height_ft: float = 2.5,
     mask_and_break_lines: bool = True,
     halo_padding_ft: float = 1.5,
-    major_color: int = None,
-    minor_color: int = None
+    symbology: dict = None,
+    label_minor_contours: bool = False
 ) -> tuple:
     """
     Main-thread only. Writes Major/Minor contours, broken lines, halos and labels into the DGN.
+    `symbology` is {row_key: {"level", "color", "style", "weight"}} for the major_line, major_text,
+    minor_line and minor_text rows (missing / invalid values use the GIS_USGS defaults).
     Geometry is converted into the DGN GCS (when different) and into US Survey Feet, then
     placed using the model's real UOR-per-foot (works for metric or imperial working units).
     Returns (major_elements_count, minor_elements_count, labels_placed_count).
@@ -2064,23 +2163,18 @@ def write_contours_into_dgn(
         log_message("Contour placement", ctx["note"])
     uor_per_ft = ctx["uor_per_ft"]
     origin = ctx["origin"]
-    is_3d = dgn_model.Is3d()
 
-    if major_color is None:
-        major_color = CONTOUR_MAJOR_COLOR
-    if minor_color is None:
-        minor_color = CONTOUR_MINOR_COLOR
+    sym = normalize_contour_symbology(symbology)
+    lvl_ids, styles = {}, {}
+    for key, *_ in CONTOUR_SYMBOLOGY_ROWS:
+        row = sym[key]
+        styles[key] = resolve_line_style_id(row["style"], dgn_file)
+        lvl_ids[key] = ensure_level_exists(dgn_file, dgn_model, row["level"],
+                                           color_idx=row["color"], weight=row["weight"])
+        log_message("Contour level", f"{row['level']}  color {row['color']}  style {row['style']}  "
+                                     f"weight {row['weight']}")
 
-    major_lvl_id = ensure_level_exists(dgn_file, dgn_model, CONTOUR_MAJOR_LEVEL_NAME,
-                                       color_idx=major_color, weight=CONTOUR_MAJOR_WEIGHT)
-    minor_lvl_id = ensure_level_exists(dgn_file, dgn_model, CONTOUR_MINOR_LEVEL_NAME,
-                                       color_idx=minor_color, weight=CONTOUR_MINOR_WEIGHT)
-    text_lvl_id = ensure_level_exists(dgn_file, dgn_model, CONTOUR_TEXT_LEVEL_NAME, color_idx=major_color, weight=1)
-    mask_lvl_id = ensure_level_exists(dgn_file, dgn_model, CONTOUR_TEXT_MASK_LEVEL_NAME,
-                                      color_idx=HALO_FILL_COLOR, weight=0)
-
-    major_polylines = []
-    minor_count = 0
+    major_polylines, minor_polylines = [], []
     for elev, coords in polylines_with_elev:
         if len(coords) < 2:
             continue
@@ -2088,32 +2182,38 @@ def write_contours_into_dgn(
         rem = abs(elev % major_interval)
         if (rem < 1e-3) or (abs(rem - major_interval) < 1e-3):
             major_polylines.append((elev, coords_ft))
-            continue
+        else:
+            minor_polylines.append((elev, coords_ft))
 
-        pts_uor = DPoint3dArray()
-        z_uor = float(elev) * uor_per_ft + origin[2] if is_3d else 0.0
-        for xv, yv in coords_ft:
-            pts_uor.append(DPoint3d(xv * uor_per_ft + origin[0], yv * uor_per_ft + origin[1], z_uor))
-        if _add_linestring_to_model(pts_uor, minor_lvl_id, dgn_model,
-                                    color=minor_color, weight=CONTOUR_MINOR_WEIGHT):
-            minor_count += 1
-
-    major_elem_count, labels_placed = process_major_contour_labeling_and_breaking(
-        major_polylines=major_polylines,
-        label_spacing_ft=label_spacing_ft,
-        text_height_ft=text_height_ft,
-        halo_padding_ft=halo_padding_ft,
-        mask_and_break_lines=mask_and_break_lines,
-        major_lvl_id=major_lvl_id,
-        text_lvl_id=text_lvl_id,
-        mask_lvl_id=mask_lvl_id,
-        dgn_model=dgn_model,
-        dgn_file=dgn_file,
-        uor_per_ft=uor_per_ft,
-        label_major_contours=label_major_contours,
-        origin=origin,
-        major_color=major_color
-    )
+    counts = []
+    labels_placed = 0
+    for polys, line_key, text_key, do_labels in (
+        (major_polylines, "major_line", "major_text", label_major_contours),
+        (minor_polylines, "minor_line", "minor_text", label_minor_contours),
+    ):
+        n_lines, n_labels = process_major_contour_labeling_and_breaking(
+            major_polylines=polys,
+            label_spacing_ft=label_spacing_ft,
+            text_height_ft=text_height_ft,
+            halo_padding_ft=halo_padding_ft,
+            mask_and_break_lines=mask_and_break_lines,
+            major_lvl_id=lvl_ids[line_key],
+            text_lvl_id=lvl_ids[text_key],
+            mask_lvl_id=lvl_ids[text_key],
+            dgn_model=dgn_model,
+            dgn_file=dgn_file,
+            uor_per_ft=uor_per_ft,
+            label_major_contours=do_labels,
+            origin=origin,
+            major_color=sym[line_key]["color"],
+            line_weight=sym[line_key]["weight"],
+            line_style=styles[line_key],
+            text_color=sym[text_key]["color"],
+            text_weight=sym[text_key]["weight"],
+        )
+        counts.append(n_lines)
+        labels_placed += n_labels
+    major_elem_count, minor_count = counts
 
     log_message(
         "Generated VDOT Contours & Masked Labels",
@@ -2133,13 +2233,16 @@ def generate_contours_from_dem_into_dgn(
     text_height_ft: float = 2.5,
     mask_and_break_lines: bool = True,
     halo_padding_ft: float = 1.5,
-    z_factor: float = 1.0
+    z_factor: float = 1.0,
+    symbology: dict = None,
+    label_minor_contours: bool = False
 ) -> tuple:
     """Convenience wrapper (main thread): compute + write in one call."""
     polylines = compute_contour_polylines(dem_path, minor_interval, target_epsg, smooth_contours, z_factor)
     return write_contours_into_dgn(
         polylines, minor_interval, major_interval, target_epsg, label_major_contours,
-        label_spacing_ft, text_height_ft, mask_and_break_lines, halo_padding_ft
+        label_spacing_ft, text_height_ft, mask_and_break_lines, halo_padding_ft,
+        symbology=symbology, label_minor_contours=label_minor_contours
     )
 
 
@@ -3797,9 +3900,8 @@ class VirginiaLidarDownloaderDialog(QDialog):
             ("remove_old_contours", self.remove_old_contours_cb),
             ("minor_interval", self.minor_int_spin),
             ("major_interval", self.major_int_spin),
-            ("minor_color", self.minor_color_combo),
-            ("major_color", self.major_color_combo),
             ("label_major", self.label_major_cb),
+            ("label_minor", self.label_minor_cb),
             ("label_spacing", self.label_spacing_spin),
             ("text_height", self.text_height_spin),
             ("mask_contours", self.mask_contours_cb),
@@ -3811,7 +3913,7 @@ class VirginiaLidarDownloaderDialog(QDialog):
             ("draw_footprints", self.draw_footprints_cb),
             ("auto_attach", self.auto_attach_cb),
             ("clip_to_fence", self.clip_to_fence_cb),
-        ]
+        ] + [(f"sym_{key}_{field}", w) for key, row in self.sym_widgets.items() for field, w in row.items()]
 
     def _restore_settings(self):
         for key, w in self._persisted_widgets():
@@ -3825,6 +3927,8 @@ class VirginiaLidarDownloaderDialog(QDialog):
                     idx = w.findText(str(val))
                     if idx >= 0:
                         w.setCurrentIndex(idx)
+                    elif w.isEditable() and str(val).strip():
+                        w.setEditText(str(val))
                 elif isinstance(w, QDoubleSpinBox):
                     w.setValue(float(val))
                 elif isinstance(w, QLineEdit):
@@ -3891,7 +3995,7 @@ class VirginiaLidarDownloaderDialog(QDialog):
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(False)
         self.tabs.addTab(self._build_search_tab(), "①  Search && Select")
-        self.tabs.addTab(self._build_dem_tab(), "②  DEM && Contours")
+        self.tabs.addTab(self._scrollable(self._build_dem_tab()), "②  DEM && Contours")
         self.tabs.addTab(self._build_pointcloud_tab(), "③  Point Cloud")
         self.tabs.addTab(self._build_output_tab(), "④  Output && DGN")
         main_layout.addWidget(self.tabs, 1)
@@ -3933,7 +4037,7 @@ class VirginiaLidarDownloaderDialog(QDialog):
             "convert_z_feet_cb": "Converts elevations from meters to US Survey Feet.\n"
                                  "The source unit is detected automatically, so feet data is not converted twice.",
             "export_contours_cb": "Creates 3D major and minor contour lines from the DEM in the active model,\n"
-                                  "on the SURVEY_LiDAR_Contours_Major / Minor levels.",
+                                  "on the levels chosen under Contour symbology (GIS_USGS_* by default).",
             "smooth_contours_cb": "Lightly smooths the terrain before contouring, which removes jagged,\n"
                                   "noisy contour lines. Turn it off to follow the raw data exactly.",
             "vdot_preset_combo": "VDOT contour interval standard for the terrain type.\n"
@@ -3943,9 +4047,9 @@ class VirginiaLidarDownloaderDialog(QDialog):
                               "Editable when 'Custom User Interval' is selected.",
             "major_int_spin": "Elevation difference between major (index) contour lines, in feet.\n"
                               "Editable when 'Custom User Interval' is selected.",
-            "minor_color_combo": "MicroStation color used for minor contour lines.",
-            "major_color_combo": "MicroStation color used for major contour lines.",
-            "label_major_cb": "Places elevation text along the major contour lines.",
+            "label_major_cb": "Places elevation text along the major contour lines, on the Major labels level.",
+            "label_minor_cb": "Also places elevation text along the minor contour lines, on the Minor labels level.\n"
+                              "Off by default to keep plans readable.",
             "label_spacing_spin": "Distance between elevation labels along each major contour, in feet.",
             "text_height_spin": "Height of the elevation label text, in feet.",
             "mask_contours_cb": "Breaks the contour line under each label and adds a halo mask\n"
@@ -4187,6 +4291,16 @@ class VirginiaLidarDownloaderDialog(QDialog):
         lay.addLayout(sel_row)
         return page
 
+    @staticmethod
+    def _scrollable(page: QWidget) -> QScrollArea:
+        """Keeps a tall tab at its natural size; scrolls instead of squashing rows on short screens."""
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.NoFrame)
+        area.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
+        area.setWidget(page)
+        return area
+
     def _build_dem_tab(self) -> QWidget:
         page = QWidget()
         lay = QVBoxLayout(page)
@@ -4226,12 +4340,12 @@ class VirginiaLidarDownloaderDialog(QDialog):
         lay.addLayout(top)
 
         self.remove_old_contours_cb = QCheckBox(
-            "Remove previous contours && labels before writing new ones  (SURVEY_LiDAR_Contours_* levels)"
+            "Remove previous contours && labels before writing new ones  (contour symbology levels)"
         )
         self.remove_old_contours_cb.setChecked(True)
         self.remove_old_contours_cb.setToolTip(
-            "Deletes every element on the Contours_Major / Minor / Text / Text_Mask levels in the active\n"
-            "model, but only when this run actually produces new contours."
+            "Deletes every element on the four contour symbology levels (and the old SURVEY_LiDAR_Contours_*\n"
+            "levels) in the active model, but only when this run actually produces new contours."
         )
         self.remove_old_contours_cb.setContentsMargins(24, 0, 0, 0)
         lay.addWidget(self.remove_old_contours_cb)
@@ -4260,20 +4374,6 @@ class VirginiaLidarDownloaderDialog(QDialog):
         self.major_int_spin.setEnabled(False)
         grid.addWidget(self.major_int_spin, 1, 3)
 
-        def color_combo(default_idx: int) -> QComboBox:
-            combo = QComboBox()
-            for name, idx in CONTOUR_COLOR_CHOICES.items():
-                combo.addItem(name, idx)
-            combo.setCurrentIndex(max(0, combo.findData(default_idx)))
-            combo.setToolTip("MicroStation color-table index applied to these contour elements")
-            return combo
-
-        grid.addWidget(QLabel("Minor color:"), 2, 0)
-        self.minor_color_combo = color_combo(CONTOUR_MINOR_COLOR)
-        grid.addWidget(self.minor_color_combo, 2, 1)
-        grid.addWidget(QLabel("Major color:"), 2, 2)
-        self.major_color_combo = color_combo(CONTOUR_MAJOR_COLOR)
-        grid.addWidget(self.major_color_combo, 2, 3)
         grid.setColumnStretch(5, 1)
         lay.addLayout(grid)
 
@@ -4286,9 +4386,12 @@ class VirginiaLidarDownloaderDialog(QDialog):
         lay.addSpacing(8)
         lay.addWidget(_section("Elevation labels & masking"))
         lbl_row = QHBoxLayout()
-        self.label_major_cb = QCheckBox(f"Label major contours  (level {CONTOUR_TEXT_LEVEL_NAME})")
+        self.label_major_cb = QCheckBox("Label major contours")
         self.label_major_cb.setChecked(True)
         lbl_row.addWidget(self.label_major_cb)
+        self.label_minor_cb = QCheckBox("Label minor contours")
+        self.label_minor_cb.setChecked(False)
+        lbl_row.addWidget(self.label_minor_cb)
         lbl_row.addStretch()
         lbl_row.addWidget(QLabel("Spacing (ft):"))
         self.label_spacing_spin = QDoubleSpinBox()
@@ -4305,9 +4408,7 @@ class VirginiaLidarDownloaderDialog(QDialog):
         lay.addLayout(lbl_row)
 
         mask_row = QHBoxLayout()
-        self.mask_contours_cb = QCheckBox(
-            f"Break contour lines && add halo mask behind labels  (level {CONTOUR_TEXT_MASK_LEVEL_NAME})"
-        )
+        self.mask_contours_cb = QCheckBox("Break contour lines && add halo mask behind labels")
         self.mask_contours_cb.setChecked(True)
         mask_row.addWidget(self.mask_contours_cb)
         mask_row.addStretch()
@@ -4319,8 +4420,112 @@ class VirginiaLidarDownloaderDialog(QDialog):
         mask_row.addWidget(self.halo_padding_spin)
         lay.addLayout(mask_row)
 
+        lay.addSpacing(8)
+        lay.addWidget(_section("Contour symbology"))
+        lay.addLayout(self._build_symbology_grid())
+
         lay.addStretch()
         return page
+
+    def _build_symbology_grid(self) -> QGridLayout:
+        """Level / Color / Line style / Weight for the major & minor contour lines and labels."""
+        grid = QGridLayout()
+        grid.setContentsMargins(24, 4, 0, 0)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(4)
+        for col, head in enumerate(("", "Level", "Color", "Line style", "Weight")):
+            if head:
+                lbl = QLabel(head)
+                lbl.setObjectName("Hint")
+                grid.addWidget(lbl, 0, col)
+
+        dgn_file = None
+        try:
+            _, dgn_file, _ = get_active_model_and_uor()
+        except Exception:
+            pass
+        style_names = list_line_style_names(dgn_file)
+
+        self.sym_widgets = {}
+        for r, (key, caption, lvl, clr, ls, wt) in enumerate(CONTOUR_SYMBOLOGY_ROWS, start=1):
+            grid.addWidget(QLabel(caption + ":"), r, 0)
+
+            lvl_combo = QComboBox()
+            lvl_combo.setEditable(True)
+            lvl_combo.addItems(list(CONTOUR_LEVEL_CHOICES))
+            lvl_combo.setEditText(lvl)
+            lvl_combo.setToolTip("Pick a GIS_USGS level or type another level name.\n"
+                                 "The level is created in the DGN if it does not exist.")
+
+            clr_combo = QComboBox()
+            clr_combo.setEditable(True)
+            for name, idx in CONTOUR_COLOR_CHOICES.items():
+                clr_combo.addItem(name, idx)
+            i = clr_combo.findData(clr)
+            if i >= 0:
+                clr_combo.setCurrentIndex(i)
+            else:
+                clr_combo.setEditText(str(clr))
+            clr_combo.setToolTip("MicroStation color-table index (0-254). Pick a color or type a number.")
+
+            ls_combo = QComboBox()
+            ls_combo.setEditable(True)
+            ls_combo.addItems(style_names)
+            ls_combo.setEditText(ls)
+            ls_combo.setToolTip("Line style: 0-7 or a named line style from the DGN / workspace.")
+
+            wt_combo = QComboBox()
+            wt_combo.addItems([str(n) for n in range(32)])
+            wt_combo.setCurrentIndex(int(wt))
+            wt_combo.setToolTip("Line weight (0-31).")
+
+            # Size to a fixed character count (not the longest item) so the tab fits; the popup still shows full names.
+            for w, chars in ((lvl_combo, 32), (clr_combo, 12), (ls_combo, 10)):
+                w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+                w.setMinimumContentsLength(chars)
+                w.view().setMinimumWidth(w.view().sizeHintForColumn(0) + 24)
+            for c, w in enumerate((lvl_combo, clr_combo, ls_combo, wt_combo), start=1):
+                grid.addWidget(w, r, c)
+            self.sym_widgets[key] = {"level": lvl_combo, "color": clr_combo, "style": ls_combo, "weight": wt_combo}
+
+        reset_btn = QPushButton("Reset to defaults")
+        reset_btn.setToolTip("Puts the GIS_USGS levels, colors, line styles and weights back.")
+        reset_btn.clicked.connect(self._reset_symbology)
+        grid.addWidget(reset_btn, len(CONTOUR_SYMBOLOGY_ROWS) + 1, 1, 1, 1, Qt.AlignLeft)
+        grid.setColumnStretch(5, 1)
+        return grid
+
+    def _reset_symbology(self):
+        for key, row in default_contour_symbology().items():
+            w = self.sym_widgets[key]
+            w["level"].setEditText(row["level"])
+            i = w["color"].findData(row["color"])
+            if i >= 0:
+                w["color"].setCurrentIndex(i)
+            else:
+                w["color"].setEditText(str(row["color"]))
+            w["style"].setEditText(row["style"])
+            w["weight"].setCurrentIndex(int(row["weight"]))
+
+    def _contour_symbology(self) -> dict:
+        """Reads the symbology grid (raw text; write_contours_into_dgn validates)."""
+        return {key: {"level": w["level"].currentText().strip(),
+                      "color": w["color"].currentText().strip(),
+                      "style": w["style"].currentText().strip(),
+                      "weight": w["weight"].currentText().strip()}
+                for key, w in self.sym_widgets.items()}
+
+    def _symbology_problems(self) -> list:
+        problems = []
+        for key, caption, *_ in CONTOUR_SYMBOLOGY_ROWS:
+            row = self._contour_symbology()[key]
+            if not row["level"]:
+                problems.append(f"{caption}: level name is empty.")
+            if _sym_int(row["color"], -1, 0, 254) < 0:
+                problems.append(f"{caption}: color must be a number from 0 to 254.")
+            if _sym_int(row["weight"], -1, 0, 31) < 0:
+                problems.append(f"{caption}: weight must be from 0 to 31.")
+        return problems
 
     def _build_pointcloud_tab(self) -> QWidget:
         page = QWidget()
@@ -4440,10 +4645,13 @@ class VirginiaLidarDownloaderDialog(QDialog):
         """Enable/disable dependent options so the UI reflects what will actually run."""
         def sync(*_):
             contours = self.export_contours_cb.isChecked()
-            labels = contours and self.label_major_cb.isChecked()
-            for w in (self.smooth_contours_cb, self.vdot_preset_combo, self.label_major_cb,
-                      self.remove_old_contours_cb, self.minor_color_combo, self.major_color_combo):
+            labels = contours and (self.label_major_cb.isChecked() or self.label_minor_cb.isChecked())
+            for w in (self.smooth_contours_cb, self.vdot_preset_combo, self.label_major_cb, self.label_minor_cb,
+                      self.remove_old_contours_cb):
                 w.setEnabled(contours)
+            for row in self.sym_widgets.values():
+                for w in row.values():
+                    w.setEnabled(contours)
             is_custom = VDOT_CONTOUR_PRESETS.get(self.vdot_preset_combo.currentText(), {}).get("mode") == "custom"
             self.minor_int_spin.setEnabled(contours and is_custom)
             self.major_int_spin.setEnabled(contours and is_custom)
@@ -4454,7 +4662,8 @@ class VirginiaLidarDownloaderDialog(QDialog):
             self.mosaic_dems_cb.setEnabled(crop)
             self.reproject_dem_cb.setEnabled(crop)
 
-        for cb in (self.export_contours_cb, self.label_major_cb, self.mask_contours_cb, self.crop_disk_geotiff_cb):
+        for cb in (self.export_contours_cb, self.label_major_cb, self.label_minor_cb, self.mask_contours_cb,
+                   self.crop_disk_geotiff_cb):
             cb.toggled.connect(sync)
         self.vdot_preset_combo.currentIndexChanged.connect(sync)
         self._sync_dependencies = sync
@@ -4847,6 +5056,12 @@ class VirginiaLidarDownloaderDialog(QDialog):
         if not out_dir:
             QMessageBox.warning(self, "Missing Folder", "Please specify an output folder.")
             return
+        if self.export_contours_cb.isChecked():
+            problems = self._symbology_problems()
+            if problems:
+                self.tabs.setCurrentIndex(1)
+                QMessageBox.warning(self, "Contour Symbology", "Please fix the contour symbology:\n\n" + "\n".join(problems))
+                return
         self._save_settings()
 
         if self.draw_footprints_cb.isChecked():
@@ -4956,10 +5171,10 @@ class VirginiaLidarDownloaderDialog(QDialog):
                 if jobs and self.remove_old_contours_cb.isChecked():
                     self.status_label.setText("Removing previous LiDAR contours & labels...")
                     QApplication.processEvents()
-                    removed = remove_previous_contours_from_dgn()
+                    removed = remove_previous_contours_from_dgn(self._contour_symbology())
                     if removed:
                         log_message("Removed previous contours",
-                                    f"Deleted {removed} element(s) from the SURVEY_LiDAR_Contours_* levels.")
+                                    f"Deleted {removed} element(s) from the contour levels.")
                 for i, job in enumerate(jobs):
                     applied_vdot_label = job["label"]
                     if job.get("auto"):
@@ -4980,8 +5195,8 @@ class VirginiaLidarDownloaderDialog(QDialog):
                         text_height_ft=float(self.text_height_spin.value()),
                         mask_and_break_lines=self.mask_contours_cb.isChecked(),
                         halo_padding_ft=float(self.halo_padding_spin.value()),
-                        major_color=int(self.major_color_combo.currentData()),
-                        minor_color=int(self.minor_color_combo.currentData())
+                        symbology=self._contour_symbology(),
+                        label_minor_contours=self.label_minor_cb.isChecked()
                     )
                     total_major += maj
                     total_minor += mnr
