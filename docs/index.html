@@ -67,6 +67,9 @@
   #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; place-items: center; z-index: 50; cursor: zoom-out; padding: 20px; }
   #lightbox.open { display: grid; }
   #lightbox img { max-width: 100%; max-height: 92vh; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  pre.cmd { background: var(--code); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; }
+  pre.cmd code { background: none; padding: 0; white-space: pre; }
+  #libraries table td:nth-child(2), #libraries table td:nth-child(3) { white-space: nowrap; }
   .jobaid { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: 24px; align-items: center;
             background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
   .jobaid .cover img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px;
@@ -87,6 +90,7 @@
     <a class="link" href="#features">Features</a>
     <a class="link" href="#screenshots">Screenshots</a>
     <a class="link" href="#install">Install</a>
+    <a class="link" href="#libraries">Libraries</a>
     <a class="link" href="#jobaid">Job Aid</a>
     <a class="link" href="#versions">Versions</a>
     <a class="link" href="https://github.com/RobertRatliff-Bentley/VA_LiDAR_Downloader">GitHub</a>
@@ -149,6 +153,28 @@
       <li>Pick your WorkSet <b>Macros</b> folder. Both the Python and VBA macros are copied there.</li>
     </ol>
     <div class="note">No internet needed: all Python libraries are bundled (numpy, pyproj, laspy, lazrs, matplotlib, contourpy, Pillow, plus optional rasterio and scipy) and install into MicroStation's Python.</div>
+  </section>
+
+  <section id="libraries">
+    <h2>Python libraries</h2>
+    <p class="muted">Needed only for the Python version (the VBA version needs nothing). The installer adds them for you; this is the list if you install them yourself.</p>
+    <table>
+      <tr><th>Library</th><th>Version</th><th>Needed?</th><th>Used for</th></tr>
+      <tr><td><code>numpy</code></td><td>1.26.4 (must be &lt; 2)</td><td>Required</td><td>Elevation grids and point math. MicroStation's MSPy needs numpy 1.x.</td></tr>
+      <tr><td><code>pyproj</code></td><td>3.8.0</td><td>Required</td><td>Reprojecting to VA State Plane (US ft)</td></tr>
+      <tr><td><code>laspy</code></td><td>2.7.0</td><td>Required</td><td>Reading and writing LAS/LAZ point clouds</td></tr>
+      <tr><td><code>lazrs</code></td><td>0.8.2</td><td>Required</td><td>LAZ compression for laspy (without it, output is .las)</td></tr>
+      <tr><td><code>matplotlib</code></td><td>3.11.2</td><td>Required</td><td>Backup contour engine if contourpy is missing</td></tr>
+      <tr><td><code>contourpy</code></td><td>1.3.3</td><td>Required</td><td>Major and minor contour lines</td></tr>
+      <tr><td><code>Pillow</code></td><td>13.0.0</td><td>Required</td><td>Reading DEM GeoTIFFs when rasterio is not installed</td></tr>
+      <tr><td><code>rasterio</code></td><td>1.4.4</td><td>Optional</td><td>Faster DEM cropping and reprojection</td></tr>
+      <tr><td><code>scipy</code></td><td>1.17.1</td><td>Optional</td><td>Smoothing the DEM before contouring</td></tr>
+      <tr><td><code>PyQt5</code></td><td>Included with MicroStation</td><td>Required</td><td>The dialog. Do not install it separately.</td></tr>
+    </table>
+    <p>Supporting packages (installed automatically): affine, attrs, certifi, click, click-plugins, cligj, cycler, fonttools, kiwisolver, packaging, pyparsing, python-dateutil, tzdata.</p>
+    <p>To install them by hand, close MicroStation, open a Command Prompt as Administrator and run:</p>
+    <pre class="cmd"><code>"C:\ProgramData\Bentley\PowerPlatformPython\python\python.exe" -m pip install "numpy&lt;2" pyproj laspy lazrs matplotlib contourpy Pillow
+"C:\ProgramData\Bentley\PowerPlatformPython\python\python.exe" -m pip install rasterio scipy</code></pre>
   </section>
 
   <section id="jobaid">
