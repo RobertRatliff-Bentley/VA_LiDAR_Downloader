@@ -67,6 +67,15 @@
   #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; place-items: center; z-index: 50; cursor: zoom-out; padding: 20px; }
   #lightbox.open { display: grid; }
   #lightbox img { max-width: 100%; max-height: 92vh; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .jobaid { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: 24px; align-items: center;
+            background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .jobaid .cover img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px;
+                       box-shadow: 0 6px 18px rgba(0,0,0,.15); background: #fff; }
+  .jobaid h3 { margin: 0 0 8px; font-size: 20px; }
+  .muted2 { color: var(--muted); margin: 0 0 18px; }
+  .btn.solid { background: var(--accent); color: #fff; }
+  .btn.outline { border: 1px solid var(--accent); color: var(--accent); }
+  @media (max-width: 720px) { .jobaid { grid-template-columns: 1fr; } }
   @media (max-width: 640px) { nav a.link { display: none; } }
 </style>
 </head>
@@ -78,6 +87,7 @@
     <a class="link" href="#features">Features</a>
     <a class="link" href="#screenshots">Screenshots</a>
     <a class="link" href="#install">Install</a>
+    <a class="link" href="#jobaid">Job Aid</a>
     <a class="link" href="#versions">Versions</a>
     <a class="link" href="https://github.com/RobertRatliff-Bentley/VA_LiDAR_Downloader">GitHub</a>
     <button id="theme" type="button" aria-label="Toggle light or dark mode">🌙 Dark</button>
@@ -139,6 +149,20 @@
       <li>Pick your WorkSet <b>Macros</b> folder. Both the Python and VBA macros are copied there.</li>
     </ol>
     <div class="note">No internet needed: all Python libraries are bundled (numpy, pyproj, laspy, lazrs, matplotlib, contourpy, Pillow, plus optional rasterio and scipy) and install into MicroStation's Python.</div>
+  </section>
+
+  <section id="jobaid">
+    <h2>Job Aid</h2>
+    <div class="jobaid">
+      <a class="cover" href="jobaid/VA_LiDAR_Downloader_Job_Aid.pdf" target="_blank" rel="noopener">
+        <img src="jobaid/job_aid_cover.png" alt="Job Aid cover page" loading="lazy" width="680" height="547"></a>
+      <div>
+        <h3>Virginia LiDAR &amp; DEM Downloader v2.0.0 (VDOT)</h3>
+        <p class="muted2">A 16-page, step-by-step guide with screenshots: start the tool, place a fence, search tiles, set the DEM, contour and point cloud options, download and attach, convert the LAZ to POD, and review the results. Includes tips and troubleshooting. Example: Gate City, Scott County, EPSG:2284.</p>
+        <a class="btn solid" href="jobaid/VA_LiDAR_Downloader_Job_Aid.pdf" target="_blank" rel="noopener">📄 View PDF (2.4 MB)</a>
+        <a class="btn outline" href="jobaid/VA_LiDAR_Downloader_Job_Aid.pptx" download>📊 Download PowerPoint (20 MB)</a>
+      </div>
+    </div>
   </section>
 
   <section id="versions">

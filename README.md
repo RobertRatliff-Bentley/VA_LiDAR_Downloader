@@ -41,6 +41,15 @@ See `installer/README.txt` for options.
 - **Python:** open the Python Manager and run `VA_LiDAR_Downloader.py`.
 - **VBA:** use the key-in `vba run [VA_LiDAR_Downloader]modMain.Main`.
 
+## Job Aid
+
+A 16-page, step-by-step VDOT Job Aid with screenshots:
+
+- [Job Aid (PDF)](docs/jobaid/VA_LiDAR_Downloader_Job_Aid.pdf)
+- [Job Aid (PowerPoint)](docs/jobaid/VA_LiDAR_Downloader_Job_Aid.pptx)
+
+[![Job Aid cover](docs/jobaid/job_aid_cover.png)](docs/jobaid/VA_LiDAR_Downloader_Job_Aid.pdf)
+
 ## Repository layout
 
 ```
