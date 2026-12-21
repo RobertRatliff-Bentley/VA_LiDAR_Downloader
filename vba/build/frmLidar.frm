@@ -113,7 +113,8 @@ Private Sub FillSymbology()
     Set lvNames = New Collection: Set lsNames = New Collection
     On Error Resume Next
     For Each nm In Array(CONTOUR_MAJOR_LEVEL_NAME, CONTOUR_MAJOR_TEXT_LEVEL_NAME, CONTOUR_MINOR_LEVEL_NAME, CONTOUR_MINOR_TEXT_LEVEL_NAME, _
-                "GIS_USGS_LIDAR_MAJOR_INDEX", "GIS_USGS_LIDAR_MAJOR_INDEX_TEXT", "GIS_USGS_LIDAR_MINOR_INDEX", "GIS_USGS_LIDAR_MINOR_INDEX_TEXT")
+                "GIS_USGS_LIDAR_MAJOR_INDEX", "GIS_USGS_LIDAR_MAJOR_INDEX_TEXT", "GIS_USGS_LIDAR_MINOR_INDEX", "GIS_USGS_LIDAR_MINOR_INDEX_TEXT", _
+                                "GIS_USGS_DEM_MAJOR_INDEX", "GIS_USGS_DEM_MAJOR_INDEX_TEXT", "GIS_USGS_DEM_MINOR_INDEX", "GIS_USGS_DEM_MINOR_INDEX_TEXT")
         lvNames.Add CStr(nm), LCase$(CStr(nm))
     Next
     For Each ls In ActiveDesignFile.LineStyles
